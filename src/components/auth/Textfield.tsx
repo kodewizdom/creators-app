@@ -19,13 +19,15 @@ export const Textfield = forwardRef<HTMLInputElement, TextfieldProps>(function T
       <input
         ref={ref}
         aria-invalid={hasError ? 'true' : 'false'}
-        className={`h-[56px] w-full rounded-[8px] bg-card px-4 font-geist text-[16px] leading-[24px] font-normal placeholder:text-text-placeholder transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-text-action/15 ${
-          trailingElement ? 'pr-12' : ''
+        className={`h-[56px] w-full rounded-[8px] bg-card px-4 font-geist text-[16px] leading-[24px] font-normal placeholder:text-text-placeholder transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-text-action/15 short:h-[46px] short:rounded-[7px] short:px-[14px] short:text-[13.5px] short:leading-[20px] ${
+          trailingElement ? 'pr-12 short:pr-10' : ''
         } ${borderClass} ${className}`}
         {...props}
       />
       {trailingElement ? (
-        <div className="absolute inset-y-0 right-4 flex items-center">{trailingElement}</div>
+        <div className="absolute inset-y-0 right-4 flex items-center short:right-3.5">
+          {trailingElement}
+        </div>
       ) : null}
     </div>
   );

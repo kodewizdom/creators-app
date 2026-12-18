@@ -9,7 +9,7 @@ export function LandingPage() {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#FFFFFF] font-inter">
+    <div className="flex min-h-dvh flex-col overflow-x-hidden bg-[#FFFFFF] font-inter">
       <header className="w-full bg-[#F5F5F5] px-6 py-4">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4">
           <div

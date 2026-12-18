@@ -15,10 +15,15 @@ export function LoginPasswordPage() {
 
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   const passwordRef = useRef<HTMLInputElement>(null);
   const passwordId = useId();
   const errorId = useId();
+
+  if (isRedirecting) {
+    return null;
+  }
 
   if (!pendingAuth || pendingAuth.method !== 'email') {
     return <Navigate to={ROUTES.auth} replace />;
@@ -45,6 +50,7 @@ export function LoginPasswordPage() {
     }
 
     if (result.redirectTo) {
+      setIsRedirecting(true);
       navigate(result.redirectTo);
     }
   };
@@ -56,15 +62,19 @@ export function LoginPasswordPage() {
       <EmailChip email={pendingAuth.identifier} onEdit={() => navigate(ROUTES.auth)} />
 
       <div className="flex w-full flex-col gap-1">
-        <h1 className="font-geist text-[18px] leading-[28px] font-medium text-text-primary">
+        <h1 className="font-geist text-[18px] leading-[28px] font-medium text-text-primary short:text-[17px] short:leading-[23px]">
           Enter your password
         </h1>
-        <p className="font-geist text-[16px] leading-[24px] font-normal text-text-secondary">
+        <p className="font-geist text-[16px] leading-[24px] font-normal text-text-secondary short:text-[13.5px] short:leading-[20px]">
           Welcome back! Enter your password to continue.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col gap-6">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="flex w-full flex-col gap-6 short:gap-[19px]"
+      >
         <div className="flex w-full flex-col gap-2">
           <label htmlFor={passwordId} className="sr-only">
             Password
@@ -87,7 +97,7 @@ export function LoginPasswordPage() {
           <div className="flex w-full justify-end">
             <Link
               to={ROUTES.authCheckInbox}
-              className="font-geist text-[16px] leading-[24px] font-semibold text-text-action hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
+              className="font-geist text-[16px] leading-[24px] font-semibold text-text-action hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action short:text-[13.5px] short:leading-[20px]"
             >
               Forgot password?
             </Link>

@@ -23,15 +23,20 @@ function isStrongPassword(password: string): boolean {
 
 export function SignupPasswordPage() {
   const navigate = useNavigate();
-  const { pendingAuth, signupWithEmail } = useApp();
+  const { pendingAuth, registerEmailAccount } = useApp();
 
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   const passwordRef = useRef<HTMLInputElement>(null);
   const passwordId = useId();
   const helperId = useId();
   const errorId = useId();
+
+  if (isRedirecting) {
+    return null;
+  }
 
   if (!pendingAuth || pendingAuth.method !== 'email') {
     return <Navigate to={ROUTES.auth} replace />;
@@ -63,8 +68,15 @@ export function SignupPasswordPage() {
       return;
     }
 
-    const result = signupWithEmail(pendingAuth.identifier, password);
-    if (result.ok && result.redirectTo) {
+    const result = registerEmailAccount(pendingAuth.identifier, password);
+    if (!result.ok) {
+      setError(result.error ?? 'Unable to create account.');
+      passwordRef.current?.focus();
+      return;
+    }
+
+    if (result.redirectTo) {
+      setIsRedirecting(true);
       navigate(result.redirectTo);
     }
   };
@@ -76,16 +88,20 @@ export function SignupPasswordPage() {
       <EmailChip email={pendingAuth.identifier} onEdit={() => navigate(ROUTES.auth)} />
 
       <div className="flex w-full flex-col gap-1">
-        <h1 className="font-geist text-[18px] leading-[28px] font-medium text-text-primary">
+        <h1 className="font-geist text-[18px] leading-[28px] font-medium text-text-primary short:text-[17px] short:leading-[23px]">
           Create a password
         </h1>
-        <p className="font-geist text-[16px] leading-[24px] font-normal text-text-secondary">
+        <p className="font-geist text-[16px] leading-[24px] font-normal text-text-secondary short:text-[13.5px] short:leading-[20px]">
           You&apos;re creating a new Creators.app account.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col gap-6">
-        <div className="flex w-full flex-col gap-3">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="flex w-full flex-col gap-6 short:gap-[19px]"
+      >
+        <div className="flex w-full flex-col gap-3 short:gap-2">
           <label htmlFor={passwordId} className="sr-only">
             Create a password
           </label>
@@ -108,7 +124,7 @@ export function SignupPasswordPage() {
           ) : (
             <p
               id={helperId}
-              className="font-inter text-[12px] leading-[16px] font-normal text-text-placeholder"
+              className="font-inter text-[12px] leading-[16px] font-normal text-text-placeholder short:text-[11px] short:leading-[14px]"
             >
               Use 8+ characters with a mix of letters, numbers &amp; symbols.
             </p>

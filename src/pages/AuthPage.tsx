@@ -29,8 +29,7 @@ function validateIdentifier(mode: AuthInputMode, rawValue: string): string | nul
 
 export function AuthPage() {
   const navigate = useNavigate();
-  const { pendingAuth, beginEmailAuth, beginPhoneAuth, isExistingIdentifier, loginWithSocial } =
-    useApp();
+  const { pendingAuth, beginEmailAuth, beginPhoneAuth, loginWithSocial } = useApp();
 
   const [mode, setMode] = useState<AuthInputMode>(pendingAuth?.method ?? 'email');
   const [email, setEmail] = useState(
@@ -90,8 +89,8 @@ export function AuthPage() {
   };
 
   const handleSocialLogin = (provider: 'google' | 'apple') => {
-    const asExisting = mode === 'email' && isExistingIdentifier(email, 'email');
-    const result = loginWithSocial(provider, asExisting);
+    const emailHint = mode === 'email' && email.trim() ? email.trim() : undefined;
+    const result = loginWithSocial(provider, emailHint);
     if (result.redirectTo) {
       navigate(result.redirectTo);
     }
@@ -112,23 +111,27 @@ export function AuthPage() {
         alt="Creators.app"
         width={72}
         height={72}
-        className="h-[72px] w-[72px] shrink-0 rounded-full object-cover"
+        className="h-[72px] w-[72px] shrink-0 rounded-full object-cover short:h-[58px] short:w-[58px]"
       />
 
       <div className="flex w-full flex-col items-stretch gap-1 text-center">
-        <h1 className="font-geist text-[20px] leading-[28px] font-semibold text-text-primary">
+        <h1 className="font-geist text-[20px] leading-[28px] font-semibold text-text-primary short:text-[17px] short:leading-[23px]">
           Welcome to Creators.app
         </h1>
-        <p className="font-geist text-[16px] leading-[24px] font-normal text-text-secondary">
+        <p className="font-geist text-[16px] leading-[24px] font-normal text-text-secondary short:text-[13.5px] short:leading-[20px]">
           Please sign in or sign up below.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col gap-6">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="flex w-full flex-col gap-6 short:gap-[19px]"
+      >
         <div className="flex w-full items-center justify-between gap-2">
           <label
             htmlFor={inputId}
-            className="font-geist text-[16px] leading-[24px] font-semibold text-text-primary"
+            className="font-geist text-[16px] leading-[24px] font-semibold text-text-primary short:text-[13.5px] short:leading-[20px]"
           >
             {mode === 'email' ? 'Email' : 'Mobile number'}
           </label>
@@ -136,16 +139,26 @@ export function AuthPage() {
           <button
             type="button"
             onClick={handleToggleMode}
-            className="flex cursor-pointer items-center gap-[6px] font-geist text-[16px] leading-[24px] font-semibold text-text-secondary transition-colors hover:text-text-action focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
+            className="flex cursor-pointer items-center gap-[6px] font-geist text-[16px] leading-[24px] font-semibold text-text-secondary transition-colors hover:text-text-action focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action short:gap-[5px] short:text-[13.5px] short:leading-[20px]"
           >
             {mode === 'email' ? (
               <>
-                <DeviceMobile size={16} weight="regular" aria-hidden="true" />
+                <DeviceMobile
+                  size={16}
+                  weight="regular"
+                  className="short:h-[14px] short:w-[14px]"
+                  aria-hidden="true"
+                />
                 <span>Use Mobile Number</span>
               </>
             ) : (
               <>
-                <Envelope size={16} weight="regular" aria-hidden="true" />
+                <Envelope
+                  size={16}
+                  weight="regular"
+                  className="short:h-[14px] short:w-[14px]"
+                  aria-hidden="true"
+                />
                 <span>Use Email</span>
               </>
             )}

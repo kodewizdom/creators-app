@@ -206,16 +206,16 @@ export function ProfileCompletionPage() {
 
   return (
     <AuthLayout backdropVariant="onboarding" cardWidth="profile" align="center">
-      <div className="flex w-full flex-col items-center gap-1.5 text-center">
-        <h1 className="font-inter text-[28px] leading-[1.2] font-bold text-text-primary">
+      <div className="flex w-full flex-col items-center gap-1.5 text-center short:gap-1">
+        <h1 className="font-inter text-[28px] leading-[1.2] font-bold text-text-primary short:text-[23px]">
           Complete your profile
         </h1>
-        <p className="font-inter text-[14px] leading-[20px] font-normal text-text-secondary">
+        <p className="font-inter text-[14px] leading-[20px] font-normal text-text-secondary short:text-[12px] short:leading-[17px]">
           This is how fans will see you.
         </p>
       </div>
 
-      <div className="flex w-full flex-col items-center gap-2">
+      <div className="flex w-full flex-col items-center gap-2 short:gap-1.5">
         <input
           ref={fileInputRef}
           type="file"
@@ -226,19 +226,19 @@ export function ProfileCompletionPage() {
         />
 
         {avatarUrl ? (
-          <div className="flex flex-col items-center gap-[6px]">
+          <div className="flex flex-col items-center gap-[6px] short:gap-1">
             <button
               type="button"
               onClick={handleOpenFilePicker}
               aria-label="Replace profile photo"
-              className="h-[85px] w-[85px] cursor-pointer overflow-hidden rounded-full border border-border transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
+              className="h-[85px] w-[85px] cursor-pointer overflow-hidden rounded-full border border-border transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action short:h-[72px] short:w-[72px]"
             >
               <img src={avatarUrl} alt="Profile avatar" className="h-full w-full object-cover" />
             </button>
             <button
               type="button"
               onClick={handleOpenFilePicker}
-              className="cursor-pointer font-inter text-[13px] leading-[18px] font-medium text-text-secondary underline underline-offset-2 transition-colors hover:text-text-action focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
+              className="cursor-pointer font-inter text-[13px] leading-[18px] font-medium text-text-secondary underline underline-offset-2 transition-colors hover:text-text-action focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action short:text-[11.5px] short:leading-[16px]"
             >
               Replace Photo
             </button>
@@ -248,13 +248,18 @@ export function ProfileCompletionPage() {
             type="button"
             onClick={handleOpenFilePicker}
             aria-label="Upload profile photo"
-            className={`relative flex h-[90px] w-[90px] cursor-pointer items-center justify-center rounded-full bg-[#D9D9D9] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action ${
+            className={`relative flex h-[90px] w-[90px] cursor-pointer items-center justify-center rounded-full bg-[#D9D9D9] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action short:h-[76px] short:w-[76px] ${
               avatarFeedback ? 'ring-2 ring-error-border' : ''
             }`}
           >
-            <User size={45} weight="regular" className="text-white" aria-hidden="true" />
+            <User
+              size={45}
+              weight="regular"
+              className="text-white short:h-[38px] short:w-[38px]"
+              aria-hidden="true"
+            />
             <span
-              className="absolute right-0 bottom-0 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-text-primary font-inter text-[14px] leading-none font-bold text-card"
+              className="absolute right-0 bottom-0 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-text-primary font-inter text-[14px] leading-none font-bold text-card short:h-[19px] short:w-[19px] short:text-[12px]"
               aria-hidden="true"
             >
               +
@@ -265,20 +270,29 @@ export function ProfileCompletionPage() {
         {avatarFeedback ? (
           <p
             role="alert"
-            className="flex max-w-[331px] items-center justify-center gap-[6px] text-center font-inter text-[12px] leading-[16px] font-normal text-error-text"
+            className="flex max-w-[331px] items-center justify-center gap-[6px] text-center font-inter text-[12px] leading-[16px] font-normal text-error-text short:text-[11px] short:leading-[14px]"
           >
-            <Warning size={16} weight="regular" className="shrink-0" aria-hidden="true" />
+            <Warning
+              size={16}
+              weight="regular"
+              className="shrink-0 short:h-[14px] short:w-[14px]"
+              aria-hidden="true"
+            />
             <span>{avatarFeedback.message}</span>
           </p>
         ) : null}
       </div>
 
-      <form onSubmit={handleSubmit} noValidate className="flex w-full flex-col gap-6">
-        <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-[6px]">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="flex w-full flex-col gap-6 short:gap-[18px]"
+      >
+        <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 short:gap-2.5">
+          <div className="flex flex-col gap-[6px] short:gap-1">
             <label
               htmlFor={firstNameId}
-              className="font-inter text-[13px] leading-[18px] font-medium text-text-secondary"
+              className="font-inter text-[13px] leading-[18px] font-medium text-text-secondary short:text-[11.5px] short:leading-[16px]"
             >
               First Name
             </label>
@@ -294,10 +308,10 @@ export function ProfileCompletionPage() {
             />
           </div>
 
-          <div className="flex flex-col gap-[6px]">
+          <div className="flex flex-col gap-[6px] short:gap-1">
             <label
               htmlFor={lastNameId}
-              className="font-inter text-[13px] leading-[18px] font-medium text-text-secondary"
+              className="font-inter text-[13px] leading-[18px] font-medium text-text-secondary short:text-[11.5px] short:leading-[16px]"
             >
               Last Name
             </label>
@@ -314,10 +328,10 @@ export function ProfileCompletionPage() {
           </div>
         </div>
 
-        <div className="flex w-full flex-col gap-[6px]">
+        <div className="flex w-full flex-col gap-[6px] short:gap-1">
           <label
             htmlFor={usernameId}
-            className="font-inter text-[13px] leading-[18px] font-medium text-text-secondary"
+            className="font-inter text-[13px] leading-[18px] font-medium text-text-secondary short:text-[11.5px] short:leading-[16px]"
           >
             Username
           </label>
@@ -364,7 +378,7 @@ export function ProfileCompletionPage() {
 
         <p
           id={urlPreviewId}
-          className="w-full text-left font-inter text-[12px] leading-[16px] font-normal text-text-placeholder"
+          className="w-full text-left font-inter text-[12px] leading-[16px] font-normal text-text-placeholder short:text-[11px] short:leading-[14px]"
         >
           creators.app/{normalizedUsername || 'username'}
         </p>
@@ -372,7 +386,7 @@ export function ProfileCompletionPage() {
         <button
           type="submit"
           disabled={!isFormFilled}
-          className={`flex h-[48px] w-full items-center justify-center rounded-[8px] px-6 py-2 font-inter text-[16px] leading-[24px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action ${getContinueButtonClasses()}`}
+          className={`flex h-[48px] w-full items-center justify-center rounded-[8px] px-6 py-2 font-inter text-[16px] leading-[24px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action short:h-[40px] short:rounded-[7px] short:px-5 short:text-[13.5px] short:leading-[20px] ${getContinueButtonClasses()}`}
         >
           Continue
         </button>

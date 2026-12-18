@@ -25,9 +25,19 @@ export const PasswordField = forwardRef<HTMLInputElement, PasswordFieldProps>(
             className="-m-1.5 inline-flex cursor-pointer items-center justify-center rounded-md p-1.5 text-text-secondary transition-colors hover:text-text-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
           >
             {visible ? (
-              <EyeSlash size={20} weight="regular" aria-hidden="true" />
+              <EyeSlash
+                size={20}
+                weight="regular"
+                className="short:h-[17px] short:w-[17px]"
+                aria-hidden="true"
+              />
             ) : (
-              <Eye size={20} weight="regular" aria-hidden="true" />
+              <Eye
+                size={20}
+                weight="regular"
+                className="short:h-[17px] short:w-[17px]"
+                aria-hidden="true"
+              />
             )}
           </button>
         }

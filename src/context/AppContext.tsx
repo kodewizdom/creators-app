@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 
+export const USERS_STORAGE_KEY = 'creators_app_users';
+export const SESSION_STORAGE_KEY = 'creators_app_session';
+
 export const SEED_EXISTING_EMAIL = 'aanya@example.com';
 export const SEED_EXISTING_PASSWORD = 'Password@123';
 export const SEED_EXISTING_PHONE = '+91 98765 43210';
@@ -26,6 +29,29 @@ export type AccountType = 'existing' | 'new';
 export type BookingStatus = 'pending' | 'upcoming' | 'declined' | 'cancelled' | 'completed';
 export type WebsiteColorTheme = 'purple' | 'charcoal' | 'orange' | 'red';
 export type WebsiteFontTheme = 'Geist' | 'Figtree' | 'DM Sans' | 'Urbanist';
+
+export interface StoredUser {
+  email: string;
+  phone: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  username: string;
+  avatarUrl: string | null;
+  themeColor: WebsiteColorTheme;
+  themeFont: WebsiteFontTheme;
+  profileCompleted: boolean;
+  onboardingCompleted: boolean;
+}
+
+export interface StoredSession {
+  authMethod: AuthMethod;
+  identifier: string;
+  email: string;
+  phone: string;
+  username: string;
+  user: StoredUser;
+}
 
 export interface PendingAuthState {
   method: 'email' | 'phone';
@@ -96,15 +122,9 @@ export interface BeginAuthResult {
   redirectTo: string;
 }
 
-interface StoredAccount {
-  email: string;
-  password: string;
-  accountType: AccountType;
-  creator: CreatorProfile;
-}
-
 interface AppContextValue {
   auth: AuthState;
+  users: StoredUser[];
   pendingAuth: PendingAuthState | null;
   bookingsState: BookingsState;
   takenUsernames: string[];
@@ -114,10 +134,10 @@ interface AppContextValue {
   beginEmailAuth: (email: string) => BeginAuthResult;
   beginPhoneAuth: (phone: string) => BeginAuthResult;
   clearPendingAuth: () => void;
+  registerEmailAccount: (email: string, password: string) => ActionResult;
   loginWithEmail: (email: string, password: string) => ActionResult;
-  signupWithEmail: (email: string, password: string) => ActionResult;
-  verifyOtp: (phone: string, code: string) => ActionResult;
-  loginWithSocial: (provider: 'google' | 'apple', asExisting?: boolean) => ActionResult;
+  verifyPhoneOtp: (phone: string, code: string) => ActionResult;
+  loginWithSocial: (provider: 'google' | 'apple', emailHint?: string) => ActionResult;
   completeProfile: (
     profile: Pick<CreatorProfile, 'firstName' | 'lastName' | 'username' | 'avatarUrl'>,
   ) => ActionResult;
@@ -125,11 +145,11 @@ interface AppContextValue {
     color?: WebsiteColorTheme;
     font?: WebsiteFontTheme;
   }) => void;
-  completeWebsiteSetup: (customization?: {
+  completeWebsiteOnboarding: (customization?: {
     color?: WebsiteColorTheme;
     font?: WebsiteFontTheme;
   }) => ActionResult;
-  logout: () => void;
+  signOut: () => void;
   setHasConfiguredAvailability: (configured: boolean) => void;
   updateBookingStatus: (bookingId: string, status: BookingStatus) => void;
   setAvailability: (availability: DayAvailability[]) => void;
@@ -139,22 +159,26 @@ interface AppContextValue {
   setHasUnsavedChanges: (dirty: boolean) => void;
 }
 
+export const SEED_EXISTING_USER: StoredUser = {
+  email: SEED_EXISTING_EMAIL,
+  phone: SEED_EXISTING_PHONE,
+  password: SEED_EXISTING_PASSWORD,
+  firstName: 'Aanya',
+  lastName: 'Kapoor',
+  username: 'aanya',
+  avatarUrl: null,
+  themeColor: 'purple',
+  themeFont: 'Geist',
+  profileCompleted: true,
+  onboardingCompleted: true,
+};
+
 const DEFAULT_CREATOR: CreatorProfile = {
   firstName: '',
   lastName: '',
   username: '',
   avatarUrl: null,
   websitePublished: false,
-  websiteColor: 'purple',
-  websiteFont: 'Geist',
-};
-
-const SEEDED_CREATOR: CreatorProfile = {
-  firstName: 'Aanya',
-  lastName: 'Sharma',
-  username: 'aanya',
-  avatarUrl: null,
-  websitePublished: true,
   websiteColor: 'purple',
   websiteFont: 'Geist',
 };
@@ -217,29 +241,248 @@ function normalizeEmail(value: string): string {
 
 function normalizePhoneDigits(value: string): string {
   const digits = value.replace(/\D/g, '');
-  return digits.length > 10 && digits.startsWith('91') ? digits.slice(2) : digits;
+  return digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+}
+
+function isValidThemeColor(value: unknown): value is WebsiteColorTheme {
+  return value === 'purple' || value === 'charcoal' || value === 'orange' || value === 'red';
+}
+
+function isValidThemeFont(value: unknown): value is WebsiteFontTheme {
+  return (
+    value === 'Geist' || value === 'Figtree' || value === 'DM Sans' || value === 'Urbanist'
+  );
+}
+
+function coerceStoredUser(raw: unknown): StoredUser | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const record = raw as Record<string, unknown>;
+  return {
+    email: typeof record.email === 'string' ? record.email : '',
+    phone: typeof record.phone === 'string' ? record.phone : '',
+    password: typeof record.password === 'string' ? record.password : '',
+    firstName: typeof record.firstName === 'string' ? record.firstName : '',
+    lastName: typeof record.lastName === 'string' ? record.lastName : '',
+    username: typeof record.username === 'string' ? record.username : '',
+    avatarUrl: typeof record.avatarUrl === 'string' ? record.avatarUrl : null,
+    themeColor: isValidThemeColor(record.themeColor) ? record.themeColor : 'purple',
+    themeFont: isValidThemeFont(record.themeFont) ? record.themeFont : 'Geist',
+    profileCompleted: Boolean(record.profileCompleted),
+    onboardingCompleted: Boolean(record.onboardingCompleted),
+  };
+}
+
+function saveUsersToStorage(nextUsers: StoredUser[]): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(nextUsers));
+    }
+  } catch {
+    // Ignore storage quota / privacy-mode write errors safely
+  }
+}
+
+function saveSessionToStorage(session: StoredSession | null): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (!session) {
+      window.localStorage.removeItem(SESSION_STORAGE_KEY);
+      return;
+    }
+    window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage errors safely
+  }
+}
+
+function loadUsersFromStorage(): StoredUser[] {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const raw = window.localStorage.getItem(USERS_STORAGE_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const coerced = parsed
+            .map(coerceStoredUser)
+            .filter((item): item is StoredUser => item !== null);
+          if (coerced.length > 0) {
+            return coerced;
+          }
+        }
+      }
+    }
+  } catch {
+    // Fall through to seed default user
+  }
+
+  const seeded = [SEED_EXISTING_USER];
+  saveUsersToStorage(seeded);
+  return seeded;
+}
+
+function findUserByEmail(users: StoredUser[], email: string): StoredUser | undefined {
+  const target = normalizeEmail(email);
+  if (!target) return undefined;
+  return users.find((u) => u.email && normalizeEmail(u.email) === target);
+}
+
+function findUserByPhone(users: StoredUser[], phone: string): StoredUser | undefined {
+  const targetDigits = normalizePhoneDigits(phone);
+  if (!targetDigits) return undefined;
+  return users.find((u) => u.phone && normalizePhoneDigits(u.phone) === targetDigits);
+}
+
+function matchesSessionUser(candidate: StoredUser, target: StoredUser): boolean {
+  if (target.email && candidate.email) {
+    return normalizeEmail(candidate.email) === normalizeEmail(target.email);
+  }
+  if (target.phone && candidate.phone) {
+    return normalizePhoneDigits(candidate.phone) === normalizePhoneDigits(target.phone);
+  }
+  return false;
+}
+
+function loadSessionFromStorage(users: StoredUser[]): StoredSession | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const record = parsed as Record<string, unknown>;
+    const rawUser = coerceStoredUser(record.user);
+    const emailHint = typeof record.email === 'string' ? record.email : rawUser?.email ?? '';
+    const phoneHint = typeof record.phone === 'string' ? record.phone : rawUser?.phone ?? '';
+    const matchedUser =
+      (emailHint ? findUserByEmail(users, emailHint) : undefined) ??
+      (phoneHint ? findUserByPhone(users, phoneHint) : undefined) ??
+      rawUser;
+
+    if (!matchedUser) return null;
+
+    const method = record.authMethod;
+    const authMethod: AuthMethod =
+      method === 'email' || method === 'phone' || method === 'google' || method === 'apple'
+        ? method
+        : matchedUser.email
+          ? 'email'
+          : 'phone';
+
+    const identifier =
+      typeof record.identifier === 'string' && record.identifier.trim().length > 0
+        ? record.identifier
+        : matchedUser.email || matchedUser.phone;
+
+    return {
+      authMethod,
+      identifier,
+      email: matchedUser.email,
+      phone: matchedUser.phone,
+      username: matchedUser.username,
+      user: matchedUser,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function userToCreatorProfile(user: StoredUser): CreatorProfile {
+  return {
+    firstName: user.firstName,
+    lastName: user.lastName,
+    username: user.username,
+    avatarUrl: user.avatarUrl,
+    websitePublished: user.onboardingCompleted,
+    websiteColor: user.themeColor,
+    websiteFont: user.themeFont,
+  };
+}
+
+function userToAuthState(
+  user: StoredUser,
+  authMethod: AuthMethod,
+  identifier: string,
+  accountType: AccountType,
+): AuthState {
+  return {
+    isAuthenticated: true,
+    accountType,
+    authMethod,
+    identifier,
+    onboardingComplete: user.onboardingCompleted,
+    creator: userToCreatorProfile(user),
+  };
+}
+
+function resolvePostAuthRoute(
+  user: Pick<StoredUser, 'profileCompleted' | 'onboardingCompleted'>,
+): string {
+  if (!user.profileCompleted) {
+    return ROUTES.onboardingProfile;
+  }
+  if (!user.onboardingCompleted) {
+    return ROUTES.onboardingWebsite;
+  }
+  return ROUTES.bookings;
+}
+
+function buildSessionPayload(
+  user: StoredUser,
+  authMethod: AuthMethod,
+  identifier: string,
+): StoredSession {
+  return {
+    authMethod,
+    identifier,
+    email: user.email,
+    phone: user.phone,
+    username: user.username,
+    user,
+  };
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [auth, setAuth] = useState<AuthState>(INITIAL_AUTH_STATE);
+  const [initialStore] = useState(() => {
+    const initialUsers = loadUsersFromStorage();
+    const initialSession = loadSessionFromStorage(initialUsers);
+    const initialAuth: AuthState = initialSession
+      ? userToAuthState(
+          initialSession.user,
+          initialSession.authMethod,
+          initialSession.identifier,
+          initialSession.user.onboardingCompleted ? 'existing' : 'new',
+        )
+      : INITIAL_AUTH_STATE;
+
+    return { initialUsers, initialSession, initialAuth };
+  });
+
+  const [users, setUsers] = useState<StoredUser[]>(initialStore.initialUsers);
+  const [activeUser, setActiveUser] = useState<StoredUser | null>(
+    initialStore.initialSession?.user ?? null,
+  );
+  const [auth, setAuth] = useState<AuthState>(initialStore.initialAuth);
   const [pendingAuth, setPendingAuth] = useState<PendingAuthState | null>(null);
   const [bookingsState, setBookingsState] = useState<BookingsState>(INITIAL_BOOKINGS_STATE);
-  const [takenUsernames, setTakenUsernames] = useState<string[]>([...INITIAL_TAKEN_USERNAMES]);
-  const [accounts, setAccounts] = useState<StoredAccount[]>([
-    {
-      email: SEED_EXISTING_EMAIL,
-      password: SEED_EXISTING_PASSWORD,
-      accountType: 'existing',
-      creator: SEEDED_CREATOR,
-    },
-  ]);
+
+  const takenUsernames = useMemo(() => {
+    const taken = new Set<string>(INITIAL_TAKEN_USERNAMES.map((u) => u.toLowerCase()));
+    for (const user of users) {
+      const normalized = user.username.trim().toLowerCase();
+      if (!normalized) continue;
+      if (activeUser && matchesSessionUser(user, activeUser)) continue;
+      taken.add(normalized);
+    }
+    return Array.from(taken);
+  }, [users, activeUser]);
 
   /**
    * Figma dev note rule:
-   * - Existing accounts skip Profile Completion (3f) and Website Builder (3g) -> /bookings
-   * - New accounts must complete 3f (/onboarding/profile) -> 3g (/onboarding/website) -> /bookings
+   * - Existing completed accounts skip Profile Completion (3f) and Website Builder (3g) -> /bookings
+   * - New / incomplete accounts complete 3f (/onboarding/profile) -> 3g (/onboarding/website) -> /bookings
    */
   const getPostAuthRoute = useCallback((accountType: AccountType): string => {
     return accountType === 'existing' ? ROUTES.bookings : ROUTES.onboardingProfile;
@@ -248,30 +491,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isExistingIdentifier = useCallback(
     (identifier: string, method: 'email' | 'phone'): boolean => {
       if (method === 'email') {
-        const normalized = normalizeEmail(identifier);
-        return accounts.some((acc) => normalizeEmail(acc.email) === normalized);
+        return Boolean(findUserByEmail(users, identifier));
       }
-      return normalizePhoneDigits(identifier) === normalizePhoneDigits(SEED_EXISTING_PHONE);
+      return Boolean(findUserByPhone(users, identifier));
     },
-    [accounts],
+    [users],
   );
 
   const isUsernameAvailable = useCallback(
     (username: string): boolean => {
       const normalized = username.trim().toLowerCase();
       if (!normalized) return false;
-      return !takenUsernames.some((taken) => taken.toLowerCase() === normalized);
+      return !takenUsernames.includes(normalized);
     },
     [takenUsernames],
+  );
+
+  const persistActiveSession = useCallback(
+    (user: StoredUser, authMethod: AuthMethod, identifier: string, accountType: AccountType) => {
+      const session = buildSessionPayload(user, authMethod, identifier);
+      saveSessionToStorage(session);
+      setActiveUser(user);
+      setAuth(userToAuthState(user, authMethod, identifier, accountType));
+    },
+    [],
   );
 
   const beginEmailAuth = useCallback(
     (email: string): BeginAuthResult => {
       const trimmed = email.trim();
-      const accountType: AccountType = isExistingIdentifier(trimmed, 'email') ? 'existing' : 'new';
+      const existing = findUserByEmail(users, trimmed);
+      const accountType: AccountType = existing ? 'existing' : 'new';
       setPendingAuth({
         method: 'email',
-        identifier: trimmed,
+        identifier: existing ? existing.email : trimmed,
         accountType,
       });
       return {
@@ -279,13 +532,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         redirectTo: accountType === 'existing' ? ROUTES.authLogin : ROUTES.authSignup,
       };
     },
-    [isExistingIdentifier],
+    [users],
   );
 
   const beginPhoneAuth = useCallback(
     (phone: string): BeginAuthResult => {
       const trimmed = phone.trim();
-      const accountType: AccountType = isExistingIdentifier(trimmed, 'phone') ? 'existing' : 'new';
+      const existing = findUserByPhone(users, trimmed);
+      const accountType: AccountType = existing ? 'existing' : 'new';
       setPendingAuth({
         method: 'phone',
         identifier: trimmed,
@@ -296,17 +550,50 @@ export function AppProvider({ children }: { children: ReactNode }) {
         redirectTo: ROUTES.authOtp,
       };
     },
-    [isExistingIdentifier],
+    [users],
   );
 
   const clearPendingAuth = useCallback(() => {
     setPendingAuth(null);
   }, []);
 
+  const registerEmailAccount = useCallback(
+    (email: string, password: string): ActionResult => {
+      const trimmedEmail = email.trim();
+      const existing = findUserByEmail(users, trimmedEmail);
+      if (existing) {
+        return { ok: false, error: 'An account with this email already exists.' };
+      }
+
+      const newUser: StoredUser = {
+        email: trimmedEmail,
+        phone: '',
+        password,
+        firstName: '',
+        lastName: '',
+        username: '',
+        avatarUrl: null,
+        themeColor: 'purple',
+        themeFont: 'Geist',
+        profileCompleted: false,
+        onboardingCompleted: false,
+      };
+
+      const nextUsers = [...users, newUser];
+      saveUsersToStorage(nextUsers);
+      setUsers(nextUsers);
+
+      persistActiveSession(newUser, 'email', trimmedEmail, 'new');
+      setPendingAuth(null);
+
+      return { ok: true, redirectTo: ROUTES.onboardingProfile };
+    },
+    [users, persistActiveSession],
+  );
+
   const loginWithEmail = useCallback(
     (email: string, password: string): ActionResult => {
-      const normalized = normalizeEmail(email);
-      const matched = accounts.find((acc) => normalizeEmail(acc.email) === normalized);
+      const matched = findUserByEmail(users, email);
 
       if (!matched) {
         return { ok: false, error: 'No account found for this email.' };
@@ -315,87 +602,97 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'Incorrect password. Try again or reset it.' };
       }
 
-      const redirectTo = getPostAuthRoute('existing');
+      const redirectTo = resolvePostAuthRoute(matched);
+      const accountType: AccountType = matched.onboardingCompleted ? 'existing' : 'new';
+      persistActiveSession(matched, 'email', matched.email, accountType);
       setPendingAuth(null);
-      setAuth({
-        isAuthenticated: true,
-        accountType: 'existing',
-        authMethod: 'email',
-        identifier: matched.email,
-        onboardingComplete: true,
-        creator: matched.creator,
-      });
+
       return { ok: true, redirectTo };
     },
-    [accounts, getPostAuthRoute],
+    [users, persistActiveSession],
   );
 
-  const signupWithEmail = useCallback(
-    (email: string, password: string): ActionResult => {
-      const trimmedEmail = email.trim();
-      const newAccount: StoredAccount = {
-        email: trimmedEmail,
-        password,
-        accountType: 'new',
-        creator: DEFAULT_CREATOR,
-      };
-      setAccounts((prev) => [...prev, newAccount]);
-
-      const redirectTo = getPostAuthRoute('new');
-      setPendingAuth(null);
-      setAuth({
-        isAuthenticated: true,
-        accountType: 'new',
-        authMethod: 'email',
-        identifier: trimmedEmail,
-        onboardingComplete: false,
-        creator: DEFAULT_CREATOR,
-      });
-      return { ok: true, redirectTo };
-    },
-    [getPostAuthRoute],
-  );
-
-  const verifyOtp = useCallback(
+  const verifyPhoneOtp = useCallback(
     (phone: string, code: string): ActionResult => {
       if (code.trim() !== SEED_VALID_OTP) {
         return { ok: false, error: "That code didn't match. Try again." };
       }
 
-      const isExisting = isExistingIdentifier(phone, 'phone');
-      const accountType: AccountType = isExisting ? 'existing' : 'new';
-      const redirectTo = getPostAuthRoute(accountType);
+      const trimmedPhone = phone.trim();
+      const matched = findUserByPhone(users, trimmedPhone);
 
+      if (matched) {
+        const redirectTo = resolvePostAuthRoute(matched);
+        const accountType: AccountType = matched.onboardingCompleted ? 'existing' : 'new';
+        persistActiveSession(matched, 'phone', trimmedPhone, accountType);
+        setPendingAuth(null);
+        return { ok: true, redirectTo };
+      }
+
+      const newPhoneUser: StoredUser = {
+        email: '',
+        phone: trimmedPhone,
+        password: '',
+        firstName: '',
+        lastName: '',
+        username: '',
+        avatarUrl: null,
+        themeColor: 'purple',
+        themeFont: 'Geist',
+        profileCompleted: false,
+        onboardingCompleted: false,
+      };
+
+      const nextUsers = [...users, newPhoneUser];
+      saveUsersToStorage(nextUsers);
+      setUsers(nextUsers);
+
+      persistActiveSession(newPhoneUser, 'phone', trimmedPhone, 'new');
       setPendingAuth(null);
-      setAuth({
-        isAuthenticated: true,
-        accountType,
-        authMethod: 'phone',
-        identifier: phone.trim(),
-        onboardingComplete: isExisting,
-        creator: isExisting ? SEEDED_CREATOR : DEFAULT_CREATOR,
-      });
-      return { ok: true, redirectTo };
+
+      return { ok: true, redirectTo: ROUTES.onboardingProfile };
     },
-    [getPostAuthRoute, isExistingIdentifier],
+    [users, persistActiveSession],
   );
 
   const loginWithSocial = useCallback(
-    (provider: 'google' | 'apple', asExisting = false): ActionResult => {
-      const accountType: AccountType = asExisting ? 'existing' : 'new';
-      const redirectTo = getPostAuthRoute(accountType);
+    (provider: 'google' | 'apple', emailHint?: string): ActionResult => {
+      const hintedExisting = emailHint ? findUserByEmail(users, emailHint) : undefined;
+      const socialEmail = hintedExisting ? hintedExisting.email : `${provider}.creator@example.com`;
+      const existing = hintedExisting ?? findUserByEmail(users, socialEmail);
+
+      if (existing) {
+        const redirectTo = resolvePostAuthRoute(existing);
+        const accountType: AccountType = existing.onboardingCompleted ? 'existing' : 'new';
+        persistActiveSession(existing, provider, existing.email, accountType);
+        setPendingAuth(null);
+        return { ok: true, redirectTo };
+      }
+
+      const newSocialUser: StoredUser = {
+        email: socialEmail,
+        phone: '',
+        password: '',
+        firstName: '',
+        lastName: '',
+        username: '',
+        avatarUrl: null,
+        themeColor: 'purple',
+        themeFont: 'Geist',
+        profileCompleted: false,
+        onboardingCompleted: false,
+      };
+
+      const nextUsers = [...users, newSocialUser];
+      saveUsersToStorage(nextUsers);
+      setUsers(nextUsers);
+
+      persistActiveSession(newSocialUser, provider, socialEmail, 'new');
       setPendingAuth(null);
-      setAuth({
-        isAuthenticated: true,
-        accountType,
-        authMethod: provider,
-        identifier: asExisting ? SEED_EXISTING_EMAIL : `creator@${provider}.example`,
-        onboardingComplete: asExisting,
-        creator: asExisting ? SEEDED_CREATOR : DEFAULT_CREATOR,
-      });
-      return { ok: true, redirectTo };
+
+      return { ok: true, redirectTo: ROUTES.onboardingProfile };
     },
-    [getPostAuthRoute],
+    [users, persistActiveSession],
   );
 
   const completeProfile = useCallback(
@@ -407,57 +704,137 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'This username is already taken.' };
       }
 
-      setTakenUsernames((prev) =>
-        prev.includes(normalizedUsername) ? prev : [...prev, normalizedUsername],
-      );
-      setAuth((prev) => ({
-        ...prev,
-        creator: {
-          ...prev.creator,
-          firstName: profile.firstName.trim(),
-          lastName: profile.lastName.trim(),
+      const trimmedFirst = profile.firstName.trim();
+      const trimmedLast = profile.lastName.trim();
+
+      if (activeUser && auth.isAuthenticated) {
+        const updatedUser: StoredUser = {
+          ...activeUser,
+          firstName: trimmedFirst,
+          lastName: trimmedLast,
           username: normalizedUsername,
           avatarUrl: profile.avatarUrl,
-        },
-      }));
+          profileCompleted: true,
+        };
+
+        const nextUsers = users.some((u) => matchesSessionUser(u, activeUser))
+          ? users.map((u) => (matchesSessionUser(u, activeUser) ? updatedUser : u))
+          : [...users, updatedUser];
+
+        saveUsersToStorage(nextUsers);
+        setUsers(nextUsers);
+
+        persistActiveSession(
+          updatedUser,
+          auth.authMethod ?? 'email',
+          auth.identifier || updatedUser.email || updatedUser.phone,
+          auth.accountType ?? 'new',
+        );
+      } else {
+        setAuth((prev) => ({
+          ...prev,
+          creator: {
+            ...prev.creator,
+            firstName: trimmedFirst,
+            lastName: trimmedLast,
+            username: normalizedUsername,
+            avatarUrl: profile.avatarUrl,
+          },
+        }));
+      }
+
       return { ok: true, redirectTo: ROUTES.onboardingWebsite };
     },
-    [isUsernameAvailable],
+    [activeUser, auth, users, isUsernameAvailable, persistActiveSession],
   );
 
   const setWebsiteCustomization = useCallback(
     (customization: { color?: WebsiteColorTheme; font?: WebsiteFontTheme }) => {
-      setAuth((prev) => ({
-        ...prev,
-        creator: {
-          ...prev.creator,
-          websiteColor: customization.color ?? prev.creator.websiteColor,
-          websiteFont: customization.font ?? prev.creator.websiteFont,
-        },
-      }));
+      const nextColor = customization.color ?? auth.creator.websiteColor;
+      const nextFont = customization.font ?? auth.creator.websiteFont;
+
+      if (activeUser && auth.isAuthenticated) {
+        const updatedUser: StoredUser = {
+          ...activeUser,
+          themeColor: customization.color ?? activeUser.themeColor,
+          themeFont: customization.font ?? activeUser.themeFont,
+        };
+
+        const nextUsers = users.some((u) => matchesSessionUser(u, activeUser))
+          ? users.map((u) => (matchesSessionUser(u, activeUser) ? updatedUser : u))
+          : [...users, updatedUser];
+
+        saveUsersToStorage(nextUsers);
+        setUsers(nextUsers);
+
+        persistActiveSession(
+          updatedUser,
+          auth.authMethod ?? 'email',
+          auth.identifier || updatedUser.email || updatedUser.phone,
+          auth.accountType ?? 'new',
+        );
+      } else {
+        setAuth((prev) => ({
+          ...prev,
+          creator: {
+            ...prev.creator,
+            websiteColor: nextColor,
+            websiteFont: nextFont,
+          },
+        }));
+      }
     },
-    [],
+    [activeUser, auth, users, persistActiveSession],
   );
 
-  const completeWebsiteSetup = useCallback(
+  const completeWebsiteOnboarding = useCallback(
     (customization?: { color?: WebsiteColorTheme; font?: WebsiteFontTheme }): ActionResult => {
-      setAuth((prev) => ({
-        ...prev,
-        onboardingComplete: true,
-        creator: {
-          ...prev.creator,
-          websitePublished: true,
-          websiteColor: customization?.color ?? prev.creator.websiteColor,
-          websiteFont: customization?.font ?? prev.creator.websiteFont,
-        },
-      }));
+      const finalColor = customization?.color ?? auth.creator.websiteColor;
+      const finalFont = customization?.font ?? auth.creator.websiteFont;
+
+      if (activeUser && auth.isAuthenticated) {
+        const updatedUser: StoredUser = {
+          ...activeUser,
+          themeColor: finalColor,
+          themeFont: finalFont,
+          onboardingCompleted: true,
+        };
+
+        const nextUsers = users.some((u) => matchesSessionUser(u, activeUser))
+          ? users.map((u) => (matchesSessionUser(u, activeUser) ? updatedUser : u))
+          : [...users, updatedUser];
+
+        saveUsersToStorage(nextUsers);
+        setUsers(nextUsers);
+
+        persistActiveSession(
+          updatedUser,
+          auth.authMethod ?? 'email',
+          auth.identifier || updatedUser.email || updatedUser.phone,
+          'existing',
+        );
+      } else {
+        setAuth((prev) => ({
+          ...prev,
+          onboardingComplete: true,
+          creator: {
+            ...prev.creator,
+            websitePublished: true,
+            websiteColor: finalColor,
+            websiteFont: finalFont,
+          },
+        }));
+      }
+
       return { ok: true, redirectTo: ROUTES.bookings };
     },
-    [],
+    [activeUser, auth, users, persistActiveSession],
   );
 
-  const logout = useCallback(() => {
+  const signOut = useCallback(() => {
+    saveSessionToStorage(null);
     setPendingAuth(null);
+    setActiveUser(null);
     setAuth(INITIAL_AUTH_STATE);
   }, []);
 
@@ -503,6 +880,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppContextValue>(
     () => ({
       auth,
+      users,
       pendingAuth,
       bookingsState,
       takenUsernames,
@@ -512,14 +890,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       beginEmailAuth,
       beginPhoneAuth,
       clearPendingAuth,
+      registerEmailAccount,
       loginWithEmail,
-      signupWithEmail,
-      verifyOtp,
+      verifyPhoneOtp,
       loginWithSocial,
       completeProfile,
       setWebsiteCustomization,
-      completeWebsiteSetup,
-      logout,
+      completeWebsiteOnboarding,
+      signOut,
       setHasConfiguredAvailability,
       updateBookingStatus,
       setAvailability,
@@ -530,6 +908,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       auth,
+      users,
       pendingAuth,
       bookingsState,
       takenUsernames,
@@ -539,14 +918,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       beginEmailAuth,
       beginPhoneAuth,
       clearPendingAuth,
+      registerEmailAccount,
       loginWithEmail,
-      signupWithEmail,
-      verifyOtp,
+      verifyPhoneOtp,
       loginWithSocial,
       completeProfile,
       setWebsiteCustomization,
-      completeWebsiteSetup,
-      logout,
+      completeWebsiteOnboarding,
+      signOut,
       setHasConfiguredAvailability,
       updateBookingStatus,
       setAvailability,

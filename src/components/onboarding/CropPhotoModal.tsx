@@ -199,36 +199,41 @@ export function CropPhotoModal({
     >
       <div
         ref={cardRef}
-        className="flex w-[min(440px,calc(100vw-2rem))] flex-col items-center gap-[20px] rounded-[20px] bg-card p-6 shadow-[0_12px_40px_rgba(0,0,0,0.25)] sm:p-[32px]"
+        className="flex max-h-[calc(100dvh-2rem)] w-[min(440px,calc(100vw-2rem))] flex-col items-center gap-[20px] overflow-y-auto rounded-[20px] bg-card p-6 shadow-[0_12px_40px_rgba(0,0,0,0.25)] sm:p-[32px] short:w-[min(370px,calc(100vw-2rem))] short:gap-[16px] short:rounded-[17px] short:px-[28px] short:py-[26px] sm:short:px-[28px] sm:short:py-[26px]"
       >
         {uploadFailed ? (
           <>
-            <div className="flex w-full flex-col items-center gap-1.5 text-center">
+            <div className="flex w-full flex-col items-center gap-1.5 text-center short:gap-1">
               <h1
                 id={headingId}
-                className="font-inter text-[22px] leading-[28px] font-bold text-text-primary"
+                className="font-inter text-[22px] leading-[28px] font-bold text-text-primary short:text-[18.5px] short:leading-[24px]"
               >
                 Upload failed
               </h1>
-              <p className="w-full max-w-[376px] font-inter text-[13px] leading-[18px] font-normal text-text-secondary">
+              <p className="w-full max-w-[376px] font-inter text-[13px] leading-[18px] font-normal text-text-secondary short:text-[11.5px] short:leading-[16px]">
                 Check your connection and try again.
               </p>
             </div>
 
-            <div className="flex aspect-square w-full max-w-[376px] flex-col items-center justify-center gap-[14px] rounded-[12px] bg-chip">
-              <div className="flex h-[56px] w-[56px] items-center justify-center rounded-full bg-card">
-                <Warning size={28} weight="regular" className="text-text-primary" aria-hidden="true" />
+            <div className="flex aspect-square w-full max-w-[376px] flex-col items-center justify-center gap-[14px] rounded-[12px] bg-chip short:max-w-[min(306px,46dvh)] short:gap-3">
+              <div className="flex h-[56px] w-[56px] items-center justify-center rounded-full bg-card short:h-[46px] short:w-[46px]">
+                <Warning
+                  size={28}
+                  weight="regular"
+                  className="text-text-primary short:h-[23px] short:w-[23px]"
+                  aria-hidden="true"
+                />
               </div>
-              <span className="font-inter text-[14px] leading-[20px] font-medium text-text-primary">
+              <span className="font-inter text-[14px] leading-[20px] font-medium text-text-primary short:text-[12px] short:leading-[17px]">
                 Upload failed
               </span>
             </div>
 
-            <div className="flex w-full items-center gap-3">
+            <div className="flex w-full items-center gap-3 short:gap-2.5">
               <button
                 type="button"
                 onClick={onCancel}
-                className="flex flex-1 cursor-pointer items-center justify-center rounded-[8px] py-[14px] font-inter text-[14px] font-medium text-text-secondary transition-colors hover:bg-chip hover:text-text-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
+                className="flex flex-1 cursor-pointer items-center justify-center rounded-[8px] py-[14px] font-inter text-[14px] font-medium text-text-secondary transition-colors hover:bg-chip hover:text-text-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action short:rounded-[7px] short:py-[10px] short:text-[12.5px]"
               >
                 Cancel
               </button>
@@ -239,14 +244,14 @@ export function CropPhotoModal({
           </>
         ) : (
           <>
-            <div className="flex w-full flex-col items-center gap-1.5 text-center">
+            <div className="flex w-full flex-col items-center gap-1.5 text-center short:gap-1">
               <h1
                 id={headingId}
-                className="font-inter text-[22px] leading-[28px] font-bold text-text-primary"
+                className="font-inter text-[22px] leading-[28px] font-bold text-text-primary short:text-[18.5px] short:leading-[24px]"
               >
                 Crop your photo
               </h1>
-              <p className="w-full max-w-[376px] font-inter text-[13px] leading-[18px] font-normal text-text-secondary">
+              <p className="w-full max-w-[376px] font-inter text-[13px] leading-[18px] font-normal text-text-secondary short:text-[11.5px] short:leading-[16px]">
                 For best results, use a PNG or JPG image at least 300 × 300px.
               </p>
             </div>
@@ -257,7 +262,7 @@ export function CropPhotoModal({
               onPointerMove={handlePointerMove}
               onPointerUp={handlePointerUp}
               onPointerCancel={handlePointerUp}
-              className="relative flex aspect-square w-full max-w-[376px] touch-none items-center justify-center overflow-hidden rounded-[12px] bg-[#17171C] select-none cursor-grab active:cursor-grabbing"
+              className="relative flex aspect-square w-full max-w-[376px] touch-none items-center justify-center overflow-hidden rounded-[12px] bg-[#17171C] select-none cursor-grab active:cursor-grabbing short:max-w-[min(306px,46dvh)] short:rounded-[10px]"
             >
               {activeSrc ? (
                 <img
@@ -313,11 +318,11 @@ export function CropPhotoModal({
               />
             </div>
 
-            <div className="flex w-full items-center gap-3">
+            <div className="flex w-full items-center gap-3 short:gap-2.5">
               <button
                 type="button"
                 onClick={onCancel}
-                className="flex flex-1 cursor-pointer items-center justify-center rounded-[8px] py-[14px] font-inter text-[14px] font-medium text-text-secondary transition-colors hover:bg-chip hover:text-text-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
+                className="flex flex-1 cursor-pointer items-center justify-center rounded-[8px] py-[14px] font-inter text-[14px] font-medium text-text-secondary transition-colors hover:bg-chip hover:text-text-action focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action short:rounded-[7px] short:py-[10px] short:text-[12.5px]"
               >
                 Cancel
               </button>

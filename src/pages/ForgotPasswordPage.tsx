@@ -35,10 +35,10 @@ export function ForgotPasswordPage({ step }: ForgotPasswordPageProps) {
       {step === 'request' ? (
         <>
           <div className="flex w-full flex-col gap-1">
-            <h1 className="font-geist text-[18px] leading-[28px] font-medium text-text-primary">
+            <h1 className="font-geist text-[18px] leading-[28px] font-medium text-text-primary short:text-[17px] short:leading-[23px]">
               Reset your password
             </h1>
-            <p className="font-geist text-[16px] leading-[24px] font-normal text-text-secondary">
+            <p className="font-geist text-[16px] leading-[24px] font-normal text-text-secondary short:text-[13.5px] short:leading-[20px]">
               We&apos;ll send a reset link to the email above.
             </p>
           </div>
@@ -50,10 +50,10 @@ export function ForgotPasswordPage({ step }: ForgotPasswordPageProps) {
       ) : (
         <>
           <div className="flex w-full flex-col gap-1">
-            <h1 className="font-geist text-[18px] leading-[28px] font-medium text-text-primary">
+            <h1 className="font-geist text-[18px] leading-[28px] font-medium text-text-primary short:text-[17px] short:leading-[23px]">
               Check your inbox
             </h1>
-            <p className="font-geist text-[16px] leading-[24px] font-normal text-text-secondary">
+            <p className="font-geist text-[16px] leading-[24px] font-normal text-text-secondary short:text-[13.5px] short:leading-[20px]">
               We&apos;ve sent a password reset link to {email}.
             </p>
           </div>
@@ -62,11 +62,11 @@ export function ForgotPasswordPage({ step }: ForgotPasswordPageProps) {
             Back to Log In
           </PrimaryButton>
 
-          <p className="w-full text-left font-inter text-[13px] leading-[18px] font-normal text-text-placeholder">
+          <p className="w-full text-left font-inter text-[13px] leading-[18px] font-normal text-text-placeholder short:text-[11.5px] short:leading-[16px]">
             Didn&apos;t get it?{' '}
             <Link
               to={ROUTES.authForgotPassword}
-              className="font-inter text-[13px] leading-[18px] font-normal text-text-placeholder underline-offset-2 transition-colors hover:text-text-action hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
+              className="font-inter text-[13px] leading-[18px] font-normal text-text-placeholder underline-offset-2 transition-colors hover:text-text-action hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action short:text-[11.5px] short:leading-[16px]"
             >
               Resend link
             </Link>

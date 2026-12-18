@@ -1,5 +1,5 @@
-import { ArrowRight } from '@phosphor-icons/react';
-import { Link } from 'react-router-dom';
+import { ArrowRight, SignOut } from '@phosphor-icons/react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ROUTES, useApp } from '../context/AppContext';
 
 interface PlaceholderPageProps {
@@ -18,25 +18,46 @@ const SCAFFOLD_ROUTES = [
 ] as const;
 
 export function PlaceholderPage({ title, routeCode, description }: PlaceholderPageProps) {
-  const { auth } = useApp();
+  const navigate = useNavigate();
+  const { auth, signOut } = useApp();
+
+  const fullName = `${auth.creator.firstName} ${auth.creator.lastName}`.trim();
+
+  const handleSignOut = () => {
+    signOut();
+    navigate(ROUTES.auth);
+  };
 
   return (
-    <main className="min-h-dvh bg-surface-subtle px-6 py-12 font-sans text-text-primary">
+    <main className="min-h-dvh overflow-x-hidden bg-surface-subtle px-6 py-12 font-sans text-text-primary">
       <div className="mx-auto max-w-2xl rounded-3xl border border-border bg-card p-8 shadow-auth-card">
-        <div className="flex items-center gap-4">
-          <img
-            src="/images/brand-mark.png"
-            alt="Creators.app brand mark"
-            className="h-12 w-12 rounded-full border border-border object-cover"
-          />
-          <div>
-            <span className="inline-block rounded-full bg-chip px-3 py-1 text-xs font-medium text-text-secondary">
-              {routeCode}
-            </span>
-            <h1 className="mt-1 font-heading text-2xl font-semibold text-text-action">
-              {title}
-            </h1>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <img
+              src="/images/brand-mark.png"
+              alt="Creators.app brand mark"
+              className="h-12 w-12 rounded-full border border-border object-cover"
+            />
+            <div>
+              <span className="inline-block rounded-full bg-chip px-3 py-1 text-xs font-medium text-text-secondary">
+                {routeCode}
+              </span>
+              <h1 className="mt-1 font-heading text-2xl font-semibold text-text-action">
+                {title}
+              </h1>
+            </div>
           </div>
+
+          {auth.isAuthenticated ? (
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-social-button px-4 py-2 text-sm font-medium text-text-action transition-colors hover:bg-chip focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
+            >
+              <SignOut size={16} aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
+          ) : null}
         </div>
 
         <p className="mt-4 text-sm text-text-secondary">{description}</p>
@@ -48,6 +69,14 @@ export function PlaceholderPage({ title, routeCode, description }: PlaceholderPa
             {auth.accountType ?? 'None'} | Onboarding Complete:{' '}
             {auth.onboardingComplete ? 'Yes' : 'No'}
           </p>
+          {auth.isAuthenticated ? (
+            <p className="mt-1 text-text-secondary">
+              Creator: {fullName || 'Not set'}
+              {auth.creator.username ? ` (@${auth.creator.username})` : ''} | Identifier:{' '}
+              {auth.identifier || 'None'} | Theme: {auth.creator.websiteColor} /{' '}
+              {auth.creator.websiteFont}
+            </p>
+          ) : null}
         </div>
 
         <nav aria-label="Scaffold route links" className="mt-6 border-t border-divider pt-6">
