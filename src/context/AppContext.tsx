@@ -29,6 +29,13 @@ export type AccountType = 'existing' | 'new';
 export type BookingStatus = 'pending' | 'upcoming' | 'declined' | 'cancelled' | 'completed';
 export type WebsiteColorTheme = 'purple' | 'charcoal' | 'orange' | 'red';
 export type WebsiteFontTheme = 'Geist' | 'Figtree' | 'DM Sans' | 'Urbanist';
+export type CallsPreviewMode = 'default' | 'ten_min_before' | 'started';
+export type CallNotificationMode = null | 'ten_min_before' | 'started';
+
+export interface ActiveCallSession {
+  callId: string;
+  mode: 'lobby' | 'live';
+}
 
 export interface StoredUser {
   email: string;
@@ -164,6 +171,9 @@ interface AppContextValue {
   users: StoredUser[];
   pendingAuth: PendingAuthState | null;
   bookingsState: BookingsState;
+  callsPreviewMode: CallsPreviewMode;
+  callNotificationMode: CallNotificationMode;
+  activeCallSession: ActiveCallSession | null;
   takenUsernames: string[];
   getPostAuthRoute: (accountType: AccountType) => string;
   isExistingIdentifier: (identifier: string, method: 'email' | 'phone') => boolean;
@@ -208,6 +218,11 @@ interface AppContextValue {
   setSessionDurationMinutes: (minutes: number) => void;
   setHasUnsavedChanges: (dirty: boolean) => void;
   saveAvailabilitySettings: () => void;
+  setCallsPreviewMode: (mode: CallsPreviewMode) => void;
+  setCallNotificationMode: (mode: CallNotificationMode) => void;
+  openCallSession: (callId: string, mode: 'lobby' | 'live') => void;
+  closeCallSession: () => void;
+  resetDemoData: () => void;
 }
 
 export const SEED_EXISTING_USER: StoredUser = {
@@ -677,6 +692,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       bookingsSetupComplete: initialSetupComplete,
     };
   });
+  const [callsPreviewMode, setCallsPreviewMode] = useState<CallsPreviewMode>('default');
+  const [callNotificationMode, setCallNotificationMode] = useState<CallNotificationMode>(null);
+  const [activeCallSession, setActiveCallSession] = useState<ActiveCallSession | null>(null);
 
   const takenUsernames = useMemo(() => {
     const taken = new Set<string>(INITIAL_TAKEN_USERNAMES.map((u) => u.toLowerCase()));
@@ -1312,12 +1330,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [activeUser, auth, users]);
 
+  const openCallSession = useCallback((callId: string, mode: 'lobby' | 'live') => {
+    setActiveCallSession({ callId, mode });
+  }, []);
+
+  const closeCallSession = useCallback(() => {
+    setActiveCallSession(null);
+  }, []);
+
+  const resetDemoData = useCallback(() => {
+    const seededUsers = [SEED_EXISTING_USER];
+    const seededSession = buildSessionPayload(SEED_EXISTING_USER, 'email', SEED_EXISTING_EMAIL);
+    saveUsersToStorage(seededUsers);
+    saveSessionToStorage(seededSession);
+    setUsers(seededUsers);
+    setActiveUser(SEED_EXISTING_USER);
+    setAuth(userToAuthState(SEED_EXISTING_USER, 'email', SEED_EXISTING_EMAIL, 'existing'));
+    setPendingAuth(null);
+    setBookingsState({
+      ...INITIAL_BOOKINGS_STATE,
+      hasConfiguredAvailability: true,
+      bookingsSetupComplete: true,
+      bookings: INITIAL_BOOKINGS,
+      availability: DEFAULT_AVAILABILITY,
+    });
+    setCallsPreviewMode('default');
+    setCallNotificationMode(null);
+    setActiveCallSession(null);
+  }, []);
+
   const value = useMemo<AppContextValue>(
     () => ({
       auth,
       users,
       pendingAuth,
       bookingsState,
+      callsPreviewMode,
+      callNotificationMode,
+      activeCallSession,
       takenUsernames,
       getPostAuthRoute,
       isExistingIdentifier,
@@ -1351,12 +1401,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSessionDurationMinutes,
       setHasUnsavedChanges,
       saveAvailabilitySettings,
+      setCallsPreviewMode,
+      setCallNotificationMode,
+      openCallSession,
+      closeCallSession,
+      resetDemoData,
     }),
     [
       auth,
       users,
       pendingAuth,
       bookingsState,
+      callsPreviewMode,
+      callNotificationMode,
+      activeCallSession,
       takenUsernames,
       getPostAuthRoute,
       isExistingIdentifier,
@@ -1389,6 +1447,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSessionDurationMinutes,
       setHasUnsavedChanges,
       saveAvailabilitySettings,
+      openCallSession,
+      closeCallSession,
+      resetDemoData,
     ],
   );
 

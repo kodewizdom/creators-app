@@ -45,10 +45,12 @@ export function BookingsPage() {
   const navigate = useNavigate();
   const {
     bookingsState,
+    callsPreviewMode,
     updateBookingStatus,
     declineBooking,
     cancelAllUpcomingCalls,
     restoreBookingSnapshot,
+    openCallSession,
   } = useApp();
 
   const [selectedCallId, setSelectedCallId] = useState<string | null>(null);
@@ -664,112 +666,160 @@ export function BookingsPage() {
                       </div>
                     ) : (
                       <div className="divide-y divide-[#E2E0E6] rounded-[14px] border border-[#E2E0E6] bg-white">
-                        {upcomingCalls.map((call) => (
-                          <div
-                            key={call.id}
-                            className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:flex-nowrap sm:gap-4 sm:px-5 sm:py-4"
-                          >
-                            {/* Date Box (#1:1858 / #1:1876) */}
+                        {upcomingCalls.map((call, index) => {
+                          const isFeaturedCall = index === 0;
+                          const isJoinWindowOpen =
+                            isFeaturedCall && callsPreviewMode === 'ten_min_before';
+                          const isCallStarted = isFeaturedCall && callsPreviewMode === 'started';
+
+                          return (
                             <div
-                              className={`flex w-[54px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-[10px] py-2 ${
-                                call.isToday ? 'bg-[#18171D]' : 'bg-[#F5F6F9]'
-                              }`}
+                              key={call.id}
+                              className="flex flex-wrap items-center gap-3 px-4 py-3.5 sm:flex-nowrap sm:gap-4 sm:px-5 sm:py-4"
                             >
-                              <span
-                                className={`font-geist text-[10px] leading-tight font-semibold tracking-[0.05em] uppercase ${
-                                  call.isToday ? 'text-[#C8C7D0]' : 'text-[#8A8A96]'
+                              {/* Date Box (#1:1858 / #1:1876) */}
+                              <div
+                                className={`flex w-[54px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-[10px] py-2 ${
+                                  call.isToday ? 'bg-[#18171D]' : 'bg-[#F5F6F9]'
                                 }`}
                               >
-                                {call.dateDayLabel ?? 'SOON'}
-                              </span>
-                              <span
-                                className={`font-geist text-[18px] leading-tight font-semibold ${
-                                  call.isToday ? 'text-white' : 'text-[#18171D]'
-                                }`}
-                              >
-                                {call.dateNumLabel ?? '—'}
-                              </span>
-                            </div>
-
-                            {/* Who + Meta */}
-                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                              {call.avatarUrl ? (
-                                <img
-                                  src={call.avatarUrl}
-                                  alt={call.fanName}
-                                  className="h-6 w-6 shrink-0 rounded-full bg-[#E1D7FD] object-cover"
-                                />
-                              ) : (
-                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E1D7FD] font-geist text-[11px] font-semibold text-[#353241]">
-                                  {call.fanName.charAt(0)}
+                                <span
+                                  className={`font-geist text-[10px] leading-tight font-semibold tracking-[0.05em] uppercase ${
+                                    call.isToday ? 'text-[#C8C7D0]' : 'text-[#8A8A96]'
+                                  }`}
+                                >
+                                  {call.dateDayLabel ?? 'SOON'}
                                 </span>
-                              )}
-
-                              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                                <span className="truncate font-geist text-[14px] font-semibold text-[#18171D]">
-                                  {call.fanName}
+                                <span
+                                  className={`font-geist text-[18px] leading-tight font-semibold ${
+                                    call.isToday ? 'text-white' : 'text-[#18171D]'
+                                  }`}
+                                >
+                                  {call.dateNumLabel ?? '—'}
                                 </span>
-                                <div className="flex items-center gap-1.5 font-geist text-[13px] text-[#5F5F69]">
-                                  {call.callType === 'voice' ? (
-                                    <Phone
-                                      size={13}
-                                      weight="regular"
-                                      className="shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                  ) : (
-                                    <VideoCamera
-                                      size={13}
-                                      weight="regular"
-                                      className="shrink-0"
-                                      aria-hidden="true"
-                                    />
-                                  )}
-                                  <span className="truncate">
-                                    {call.timeRangeSummary ?? call.scheduledAt} ·{' '}
-                                    {call.callType === 'voice' ? 'Voice' : 'Video'} ·{' '}
-                                    {call.durationMinutes} min · ₹
-                                    {call.amount.toLocaleString('en-IN')}
+                              </div>
+
+                              {/* Who + Meta */}
+                              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                                {call.avatarUrl ? (
+                                  <img
+                                    src={call.avatarUrl}
+                                    alt={call.fanName}
+                                    className="h-6 w-6 shrink-0 rounded-full bg-[#E1D7FD] object-cover"
+                                  />
+                                ) : (
+                                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E1D7FD] font-geist text-[11px] font-semibold text-[#353241]">
+                                    {call.fanName.charAt(0)}
                                   </span>
+                                )}
+
+                                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                  <span className="truncate font-geist text-[14px] font-semibold text-[#18171D]">
+                                    {call.fanName}
+                                  </span>
+                                  <div className="flex items-center gap-1.5 font-geist text-[13px] text-[#5F5F69]">
+                                    {call.callType === 'voice' ? (
+                                      <Phone
+                                        size={13}
+                                        weight="regular"
+                                        className="shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <VideoCamera
+                                        size={13}
+                                        weight="regular"
+                                        className="shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    <span className="truncate">
+                                      {call.timeRangeSummary ?? call.scheduledAt} ·{' '}
+                                      {call.callType === 'voice' ? 'Voice' : 'Video'} ·{' '}
+                                      {call.durationMinutes} min · ₹
+                                      {call.amount.toLocaleString('en-IN')}
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
-                            </div>
 
-                            {/* Right Actions */}
-                            <div className="ml-auto flex shrink-0 items-center gap-2">
-                              {call.startsInLabel ? (
-                                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F6F9] px-2.5 py-1.5 font-geist text-[12px] font-medium text-[#353241]">
-                                  <Clock size={12} weight="regular" aria-hidden="true" />
-                                  <span>Starts in {call.startsInLabel}</span>
-                                </span>
-                              ) : (
+                              {/* Right Actions (C1 / C48 / C50) */}
+                              <div className="ml-auto flex shrink-0 items-center gap-2">
+                                {isCallStarted ? (
+                                  <>
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFEBEB] px-2.5 py-1.5 font-geist text-[12px] font-medium text-[#BE2828]">
+                                      <span
+                                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#D94848]"
+                                        aria-hidden="true"
+                                      />
+                                      <span>Live</span>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => openCallSession(call.id, 'live')}
+                                      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#D94848] px-3.5 py-2 font-geist text-[13px] leading-none font-semibold text-white transition-colors hover:bg-[#BE2828] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D94848]"
+                                    >
+                                      {call.callType === 'voice' ? (
+                                        <Phone size={13} weight="regular" aria-hidden="true" />
+                                      ) : (
+                                        <VideoCamera size={13} weight="regular" aria-hidden="true" />
+                                      )}
+                                      <span>Join now</span>
+                                    </button>
+                                  </>
+                                ) : isJoinWindowOpen ? (
+                                  <>
+                                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EAFAF0] px-2.5 py-1.5 font-geist text-[12px] font-medium text-[#2E9260]">
+                                      <Clock size={12} weight="regular" aria-hidden="true" />
+                                      <span>Starts in 8 min</span>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => openCallSession(call.id, 'lobby')}
+                                      className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[10px] bg-[#18171D] px-3.5 py-2 font-geist text-[13px] leading-none font-semibold text-white transition-colors hover:bg-[#2a2832] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D]"
+                                    >
+                                      {call.callType === 'voice' ? (
+                                        <Phone size={13} weight="regular" aria-hidden="true" />
+                                      ) : (
+                                        <VideoCamera size={13} weight="regular" aria-hidden="true" />
+                                      )}
+                                      <span>Join</span>
+                                    </button>
+                                  </>
+                                ) : call.startsInLabel ? (
+                                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F5F6F9] px-2.5 py-1.5 font-geist text-[12px] font-medium text-[#353241]">
+                                    <Clock size={12} weight="regular" aria-hidden="true" />
+                                    <span>Starts in {call.startsInLabel}</span>
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedCallId(call.id)}
+                                    className="inline-flex cursor-pointer items-center justify-center rounded-[10px] border border-[#E2E0E6] bg-white px-3.5 py-2 font-geist text-[13px] leading-none font-semibold text-[#18171D] transition-colors hover:bg-[#FAFAF8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D]"
+                                  >
+                                    Details
+                                  </button>
+                                )}
+
                                 <button
                                   type="button"
-                                  onClick={() => setSelectedCallId(call.id)}
-                                  className="inline-flex cursor-pointer items-center justify-center rounded-[10px] border border-[#E2E0E6] bg-white px-3.5 py-2 font-geist text-[13px] leading-none font-semibold text-[#18171D] transition-colors hover:bg-[#FAFAF8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D]"
+                                  data-upcoming-more-trigger="true"
+                                  onClick={(event) => handleToggleMoreMenu(call, event)}
+                                  aria-label={`More actions for ${call.fanName}`}
+                                  aria-haspopup="menu"
+                                  aria-expanded={moreMenuAnchor?.call.id === call.id}
+                                  className={`inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[8px] border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D] ${
+                                    moreMenuAnchor?.call.id === call.id
+                                      ? 'border-[#18171D] bg-[#F5F6F9] text-[#18171D]'
+                                      : 'border-transparent text-[#353241] hover:border-[#E2E0E6] hover:bg-[#F5F6F9]'
+                                  }`}
                                 >
-                                  Details
+                                  <DotsThree size={18} weight="bold" aria-hidden="true" />
                                 </button>
-                              )}
-
-                              <button
-                                type="button"
-                                data-upcoming-more-trigger="true"
-                                onClick={(event) => handleToggleMoreMenu(call, event)}
-                                aria-label={`More actions for ${call.fanName}`}
-                                aria-haspopup="menu"
-                                aria-expanded={moreMenuAnchor?.call.id === call.id}
-                                className={`inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-[8px] border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D] ${
-                                  moreMenuAnchor?.call.id === call.id
-                                    ? 'border-[#18171D] bg-[#F5F6F9] text-[#18171D]'
-                                    : 'border-transparent text-[#353241] hover:border-[#E2E0E6] hover:bg-[#F5F6F9]'
-                                }`}
-                              >
-                                <DotsThree size={18} weight="bold" aria-hidden="true" />
-                              </button>
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </section>
@@ -779,18 +829,22 @@ export function BookingsPage() {
 
             {/* Right Column (#1:1908) */}
             <aside className="flex w-full shrink-0 flex-col gap-4 lg:w-[300px] xl:w-[340px]">
-              {/* Next Call Card (#1:1909) */}
+              {/* Next Call Card (#1:1909 / #1:3335 / #1:3617) */}
               <div className="flex flex-col gap-3.5 rounded-[14px] bg-[#18171D] p-5 text-white">
                 {nextUpcomingCall ? (
                   <>
                     <div className="flex items-center justify-between gap-2">
                       <span className="inline-flex items-center rounded-full bg-[#2E2D34] px-2.5 py-1 font-geist text-[11px] font-medium text-[#C8C7D0]">
-                        Next call
+                        {callsPreviewMode === 'started' ? 'Live now' : 'Next call'}
                       </span>
                       <span className="font-geist text-[12px] font-medium text-[#C8C7D0]">
-                        {nextUpcomingCall.startsInLabel
-                          ? `in ${nextUpcomingCall.startsInLabel}`
-                          : nextUpcomingCall.dateDayLabel ?? 'Confirmed'}
+                        {callsPreviewMode === 'started'
+                          ? 'Started 2 min ago'
+                          : callsPreviewMode === 'ten_min_before'
+                            ? 'in 8 min'
+                            : nextUpcomingCall.startsInLabel
+                              ? `in ${nextUpcomingCall.startsInLabel}`
+                              : nextUpcomingCall.dateDayLabel ?? 'Confirmed'}
                       </span>
                     </div>
 
@@ -817,16 +871,38 @@ export function BookingsPage() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => setSelectedCallId(nextUpcomingCall.id)}
-                      className="flex w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#2E2D34] px-3.5 py-2.5 font-geist text-[13px] font-semibold text-[#C8C7D0] transition-colors hover:bg-[#3A3942] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-                    >
-                      {nextUpcomingCall.opensAtLabel ?? 'Opens 10 min before'}
-                    </button>
+                    {callsPreviewMode === 'started' ? (
+                      <button
+                        type="button"
+                        onClick={() => openCallSession(nextUpcomingCall.id, 'live')}
+                        className="flex w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#D94848] px-3.5 py-2.5 font-geist text-[13px] font-semibold text-white transition-colors hover:bg-[#BE2828] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      >
+                        Join now
+                      </button>
+                    ) : callsPreviewMode === 'ten_min_before' ? (
+                      <button
+                        type="button"
+                        onClick={() => openCallSession(nextUpcomingCall.id, 'lobby')}
+                        className="flex w-full cursor-pointer items-center justify-center rounded-[10px] bg-white px-3.5 py-2.5 font-geist text-[13px] font-semibold text-[#18171D] transition-colors hover:bg-[#F5F6F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      >
+                        Join call
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCallId(nextUpcomingCall.id)}
+                        className="flex w-full cursor-pointer items-center justify-center rounded-[10px] bg-[#2E2D34] px-3.5 py-2.5 font-geist text-[13px] font-semibold text-[#C8C7D0] transition-colors hover:bg-[#3A3942] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                      >
+                        {nextUpcomingCall.opensAtLabel ?? 'Opens 10 min before'}
+                      </button>
+                    )}
 
                     <p className="font-geist text-[11px] font-normal text-[#8A8A96]">
-                      You can join 10 minutes before the call.
+                      {callsPreviewMode === 'started'
+                        ? `${getFirstName(nextUpcomingCall.fanName)} is waiting for you.`
+                        : callsPreviewMode === 'ten_min_before'
+                          ? `Check your camera and mic in the lobby before ${getFirstName(nextUpcomingCall.fanName)} joins.`
+                          : 'You can join 10 minutes before the call.'}
                     </p>
                   </>
                 ) : (

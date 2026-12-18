@@ -17,6 +17,9 @@ import {
 } from '@phosphor-icons/react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ROUTES, useApp } from '../../context/AppContext';
+import { CallNotificationBanner } from './CallNotificationBanner';
+import { CallSessionModal } from './CallSessionModal';
+import { DemoControls } from './DemoControls';
 
 interface DashboardLayoutProps {
   title?: string;
@@ -249,7 +252,7 @@ export function DashboardLayout({
       </div>
 
       {/* Pinned Bottom Creator Profile Block + Working Sign Out */}
-      <div className="mt-auto flex shrink-0 flex-col pt-3 short:pt-2">
+      <div className="mt-auto flex shrink-0 flex-col pt-3 pb-10 short:pt-2 lg:pb-10">
         <div className="rounded-[12px] border border-[#E2E0E6] bg-white p-2.5 short:p-2">
           <div className="flex items-center gap-2.5">
             {renderAvatar()}
@@ -374,6 +377,11 @@ export function DashboardLayout({
           {children}
         </main>
       </div>
+
+      {/* Global Call Notifications (C51 & C51b) + Interactive Call Lobby/Session + Demo Controls */}
+      <CallNotificationBanner />
+      <CallSessionModal />
+      <DemoControls />
     </div>
   );
 }
