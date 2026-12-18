@@ -26,6 +26,7 @@ export function DemoControls() {
     setBookingsSetupComplete,
     setCallsPreviewMode,
     setCallNotificationMode,
+    setHasUnsavedChanges,
     resetDemoData,
   } = useApp();
 
@@ -55,7 +56,14 @@ export function DemoControls() {
     };
   }, [isOpen]);
 
+  const clearStaleDirtyState = () => {
+    if (bookingsState.isDirty) {
+      setHasUnsavedChanges(false);
+    }
+  };
+
   const selectCallsState = (mode: CallsPreviewMode) => {
+    clearStaleDirtyState();
     if (!bookingsState.bookingsSetupComplete) {
       setBookingsSetupComplete(true);
     }
@@ -70,12 +78,14 @@ export function DemoControls() {
   };
 
   const handleShowIntro = () => {
+    clearStaleDirtyState();
     setBookingsSetupComplete(false);
     setIsOpen(false);
     navigate(ROUTES.bookings);
   };
 
   const handleGoSignIn = () => {
+    clearStaleDirtyState();
     setIsOpen(false);
     navigate(ROUTES.auth);
   };

@@ -1,12 +1,17 @@
 import { useEffect, useRef } from 'react';
 import { Check } from '@phosphor-icons/react';
 import type { TimeSlot } from '../../context/AppContext';
-import { formatTime12h, isTimeInsideExistingSlots, TIME_OPTIONS } from './timeUtils';
+import {
+  formatTime12h,
+  isTimeInsideExistingSlots,
+  TIME_OPTIONS,
+  type AddSlotPopoverPosition,
+} from './timeUtils';
 
 interface AddTimeSlotPopoverProps {
   dayName: string;
   existingSlots: TimeSlot[];
-  openAbove?: boolean;
+  position: AddSlotPopoverPosition;
   onSelectStartTime: (startHhmm: string) => void;
   onClose: () => void;
 }
@@ -18,7 +23,7 @@ const POPOVER_CANDIDATE_TIMES = TIME_OPTIONS.filter(
 export function AddTimeSlotPopover({
   dayName,
   existingSlots,
-  openAbove = false,
+  position,
   onSelectStartTime,
   onClose,
 }: AddTimeSlotPopoverProps) {
@@ -26,20 +31,29 @@ export function AddTimeSlotPopover({
 
   useEffect(() => {
     const handlePointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        onClose();
-      }
+      const target = event.target as HTMLElement | null;
+      if (!target) return;
+      if (containerRef.current?.contains(target)) return;
+      if (target.closest('[data-add-hours-trigger="true"]')) return;
+      onClose();
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         onClose();
       }
     };
+    const handleViewportChange = () => {
+      onClose();
+    };
     document.addEventListener('mousedown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('scroll', handleViewportChange, true);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('scroll', handleViewportChange, true);
     };
   }, [onClose]);
 
@@ -53,11 +67,17 @@ export function AddTimeSlotPopover({
       ref={containerRef}
       role="dialog"
       aria-label={`Add hours for ${dayName}`}
-      className={`absolute left-0 z-30 flex w-[196px] flex-col gap-[2px] rounded-[10px] border border-[#E6E3DE] bg-white p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.16)] ${
-        openAbove ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-      }`}
+      style={{
+        left: `${position.left}px`,
+        top: position.top !== undefined ? `${position.top}px` : undefined,
+        bottom: position.bottom !== undefined ? `${position.bottom}px` : undefined,
+      }}
+      className="fixed z-40 flex w-[196px] flex-col gap-[2px] rounded-[10px] border border-[#E6E3DE] bg-white p-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.16)]"
     >
-      <div className="no-scrollbar flex max-h-[210px] flex-col gap-[2px] overflow-y-auto">
+      <div
+        style={{ maxHeight: `${position.maxListHeight}px` }}
+        className="no-scrollbar flex flex-col gap-[2px] overflow-y-auto"
+      >
         {POPOVER_CANDIDATE_TIMES.map((time) => {
           const inUse = isTimeInsideExistingSlots(time, existingSlots);
           const isSuggested = time === firstSuggestedTime;

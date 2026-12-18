@@ -16,7 +16,7 @@ type AvatarFeedback =
   | null;
 
 function sanitizeHandle(raw: string): string {
-  return raw.trim().toLowerCase().replace(/\s+/g, '');
+  return raw.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
 }
 
 function buildUsernameSuggestions(
@@ -195,11 +195,11 @@ export function ProfileCompletionPage() {
     if (!isFormFilled) {
       return 'bg-disabled-bg text-disabled-text cursor-not-allowed';
     }
-    if (avatarFeedback) {
-      return 'bg-[#8A8A94] text-card hover:bg-[#767680] cursor-pointer';
-    }
     if (avatarUrl) {
       return 'bg-[#592EFF] text-card hover:bg-[#4922DB] cursor-pointer';
+    }
+    if (avatarFeedback) {
+      return 'bg-[#8A8A94] text-card hover:bg-[#767680] cursor-pointer';
     }
     return 'bg-text-action text-card hover:bg-[#2a2832] cursor-pointer';
   };

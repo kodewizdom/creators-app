@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 export const USERS_STORAGE_KEY = 'creators_app_users';
 export const SESSION_STORAGE_KEY = 'creators_app_session';
+export const AVAILABILITY_STORAGE_KEY = 'creators_app_availability';
 
 export const SEED_EXISTING_EMAIL = 'aanya@example.com';
 export const SEED_EXISTING_PASSWORD = 'Password@123';
@@ -452,7 +453,9 @@ function normalizeEmail(value: string): string {
 
 function normalizePhoneDigits(value: string): string {
   const digits = value.replace(/\D/g, '');
-  return digits.length === 12 && digits.startsWith('91') ? digits.slice(2) : digits;
+  if (digits.length === 12 && digits.startsWith('91')) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith('0')) return digits.slice(1);
+  return digits;
 }
 
 function isValidThemeColor(value: unknown): value is WebsiteColorTheme {
@@ -510,6 +513,87 @@ function saveSessionToStorage(session: StoredSession | null): void {
     window.localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
   } catch {
     // Ignore storage errors safely
+  }
+}
+
+interface StoredAvailabilityPayload {
+  availability: DayAvailability[];
+  unavailableDates: string[];
+  unavailableRanges: UnavailableRange[];
+  timezone: string;
+  bookingRules: BookingRules;
+  pricePerSession: number;
+  sessionDurationMinutes: number;
+}
+
+function saveAvailabilityToStorage(payload: StoredAvailabilityPayload | null): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (!payload) {
+      window.localStorage.removeItem(AVAILABILITY_STORAGE_KEY);
+      return;
+    }
+    window.localStorage.setItem(AVAILABILITY_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage errors safely
+  }
+}
+
+function loadAvailabilityFromStorage(): Partial<StoredAvailabilityPayload> | null {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(AVAILABILITY_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+
+    const record = parsed as Record<string, unknown>;
+    const next: Partial<StoredAvailabilityPayload> = {};
+
+    if (Array.isArray(record.availability) && record.availability.length === 7) {
+      next.availability = record.availability as DayAvailability[];
+    }
+    if (Array.isArray(record.unavailableDates)) {
+      next.unavailableDates = record.unavailableDates.filter(
+        (d): d is string => typeof d === 'string',
+      );
+    }
+    if (Array.isArray(record.unavailableRanges)) {
+      next.unavailableRanges = record.unavailableRanges.filter(
+        (r): r is UnavailableRange =>
+          Boolean(r && typeof r === 'object' && typeof (r as UnavailableRange).id === 'string'),
+      );
+    }
+    if (typeof record.timezone === 'string' && record.timezone.trim()) {
+      next.timezone = record.timezone;
+    }
+    if (record.bookingRules && typeof record.bookingRules === 'object') {
+      const rules = record.bookingRules as Partial<BookingRules>;
+      if (
+        typeof rules.breakMinutes === 'number' &&
+        typeof rules.noticeHours === 'number' &&
+        typeof rules.maxDaysAhead === 'number'
+      ) {
+        next.bookingRules = {
+          breakMinutes: rules.breakMinutes,
+          noticeHours: rules.noticeHours,
+          maxDaysAhead: rules.maxDaysAhead,
+        };
+      }
+    }
+    if (typeof record.pricePerSession === 'number' && record.pricePerSession >= 0) {
+      next.pricePerSession = record.pricePerSession;
+    }
+    if (
+      typeof record.sessionDurationMinutes === 'number' &&
+      record.sessionDurationMinutes > 0
+    ) {
+      next.sessionDurationMinutes = record.sessionDurationMinutes;
+    }
+
+    return next;
+  } catch {
+    return null;
   }
 }
 
@@ -686,8 +770,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [pendingAuth, setPendingAuth] = useState<PendingAuthState | null>(null);
   const [bookingsState, setBookingsState] = useState<BookingsState>(() => {
     const initialSetupComplete = initialStore.initialSession?.user.bookingsSetupComplete ?? false;
+    const savedAvailability = loadAvailabilityFromStorage();
     return {
       ...INITIAL_BOOKINGS_STATE,
+      ...(savedAvailability ?? {}),
       hasConfiguredAvailability: initialSetupComplete,
       bookingsSetupComplete: initialSetupComplete,
     };
@@ -1299,6 +1385,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const saveAvailabilitySettings = useCallback(() => {
+    saveAvailabilityToStorage({
+      availability: bookingsState.availability,
+      unavailableDates: bookingsState.unavailableDates,
+      unavailableRanges: bookingsState.unavailableRanges,
+      timezone: bookingsState.timezone,
+      bookingRules: bookingsState.bookingRules,
+      pricePerSession: bookingsState.pricePerSession,
+      sessionDurationMinutes: bookingsState.sessionDurationMinutes,
+    });
+
     setBookingsState((prev) => ({
       ...prev,
       hasConfiguredAvailability: true,
@@ -1328,7 +1424,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveSessionToStorage(session);
       setActiveUser(updatedUser);
     }
-  }, [activeUser, auth, users]);
+  }, [
+    activeUser,
+    auth,
+    users,
+    bookingsState.availability,
+    bookingsState.unavailableDates,
+    bookingsState.unavailableRanges,
+    bookingsState.timezone,
+    bookingsState.bookingRules,
+    bookingsState.pricePerSession,
+    bookingsState.sessionDurationMinutes,
+  ]);
 
   const openCallSession = useCallback((callId: string, mode: 'lobby' | 'live') => {
     setActiveCallSession({ callId, mode });
@@ -1343,6 +1450,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const seededSession = buildSessionPayload(SEED_EXISTING_USER, 'email', SEED_EXISTING_EMAIL);
     saveUsersToStorage(seededUsers);
     saveSessionToStorage(seededSession);
+    saveAvailabilityToStorage(null);
     setUsers(seededUsers);
     setActiveUser(SEED_EXISTING_USER);
     setAuth(userToAuthState(SEED_EXISTING_USER, 'email', SEED_EXISTING_EMAIL, 'existing'));

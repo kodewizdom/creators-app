@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Phone, VideoCamera, X } from '@phosphor-icons/react';
 import { useApp } from '../../context/AppContext';
+import { sortUpcomingCalls } from '../../utils/bookingSort';
 
 function getFirstName(fullName: string): string {
   const trimmed = fullName.trim();
@@ -31,8 +32,11 @@ export function CallNotificationBanner() {
     );
   }
 
+  const sortedUpcomingCalls = sortUpcomingCalls(
+    bookingsState.bookings.filter((b) => b.status === 'upcoming'),
+  );
   const featuredCall =
-    bookingsState.bookings.find((b) => b.status === 'upcoming') ??
+    sortedUpcomingCalls[0] ??
     bookingsState.bookings.find((b) => b.id === 'call-kabir') ??
     bookingsState.bookings[0];
 

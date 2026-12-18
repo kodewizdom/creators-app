@@ -32,10 +32,10 @@ export function LandingPage() {
             ))}
           </nav>
 
-          <div className="order-2 flex items-center justify-end gap-4 md:order-3 md:w-[466.67px] md:justify-between md:gap-0">
+          <div className="order-2 flex items-center justify-end gap-4 md:order-3 md:w-auto md:justify-end md:gap-5 lg:w-[466.67px] lg:justify-between lg:gap-0">
             <Link
               to={ROUTES.auth}
-              className="text-right text-[14px] leading-normal font-normal text-[#000100] transition-opacity hover:opacity-70 md:w-[298px]"
+              className="text-right text-[14px] leading-normal font-normal text-[#000100] transition-opacity hover:opacity-70 lg:w-[298px]"
             >
               Sign In
             </Link>

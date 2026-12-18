@@ -15,11 +15,13 @@ import { AddTimeSlotPopover } from '../components/availability/AddTimeSlotPopove
 import { AddUnavailableDaysModal } from '../components/availability/AddUnavailableDaysModal';
 import { CopyHoursPopover } from '../components/availability/CopyHoursPopover';
 import {
+  computeAddSlotPopoverPosition,
   findDefaultEndForStart,
   formatRangeBadge,
   formatTime12h,
   TIME_OPTIONS,
   timeToMinutes,
+  type AddSlotPopoverPosition,
 } from '../components/availability/timeUtils';
 import { DashboardLayout } from '../components/dashboard/DashboardLayout';
 import { RECOMMENDED_BOOKING_RULES, ROUTES, useApp, type TimeSlot } from '../context/AppContext';
@@ -68,7 +70,10 @@ export function AvailabilityPage() {
   }));
 
   const [innerTab, setInnerTab] = useState<InnerTab>('availability');
-  const [addMenuDay, setAddMenuDay] = useState<string | null>(null);
+  const [addMenuAnchor, setAddMenuAnchor] = useState<{
+    day: string;
+    position: AddSlotPopoverPosition;
+  } | null>(null);
   const [copyMenuDay, setCopyMenuDay] = useState<string | null>(null);
   const [unavailableModalOpen, setUnavailableModalOpen] = useState(false);
 
@@ -222,7 +227,7 @@ export function AvailabilityPage() {
       return { ...item, enabled: true, slots: sorted };
     });
     setAvailability(next);
-    setAddMenuDay(null);
+    setAddMenuAnchor(null);
   };
 
   const handleRemoveSlot = (dayName: string, slotId: string) => {
@@ -333,9 +338,10 @@ export function AvailabilityPage() {
             <Globe size={14} className="mr-1.5 shrink-0 text-[#5F5F69]" aria-hidden="true" />
             <select
               aria-label="Timezone"
+              disabled={isSaving}
               value={bookingsState.timezone}
               onChange={(e) => setTimezone(e.target.value)}
-              className="cursor-pointer appearance-none bg-transparent pr-5 font-geist text-[13px] font-medium text-[#353241] focus:outline-none"
+              className="cursor-pointer appearance-none bg-transparent pr-5 font-geist text-[13px] font-medium text-[#353241] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
             >
               {TIMEZONE_OPTIONS.map((tz) => (
                 <option key={tz} value={tz}>
@@ -374,8 +380,9 @@ export function AvailabilityPage() {
           <div className="flex flex-wrap items-center gap-4">
             <button
               type="button"
+              disabled={isSaving}
               onClick={handleBackClick}
-              className="inline-flex cursor-pointer items-center gap-1.5 font-geist text-[13px] font-medium text-[#5F5F69] transition-colors hover:text-[#18171D]"
+              className="inline-flex cursor-pointer items-center gap-1.5 font-geist text-[13px] font-medium text-[#5F5F69] transition-colors hover:text-[#18171D] disabled:cursor-not-allowed disabled:opacity-60"
             >
               <ArrowLeft size={14} aria-hidden="true" />
               <span>Bookings</span>
@@ -390,9 +397,10 @@ export function AvailabilityPage() {
               <button
                 type="button"
                 role="tab"
+                disabled={isSaving}
                 aria-selected={innerTab === 'availability'}
                 onClick={() => handleSelectInnerTab('availability')}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] px-[16px] py-[8px] font-geist text-[13px] leading-none transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] px-[16px] py-[8px] font-geist text-[13px] leading-none transition-colors disabled:cursor-not-allowed ${
                   innerTab === 'availability'
                     ? 'bg-[#18171D] font-semibold text-white'
                     : 'font-medium text-[#5F5F69] hover:text-[#18171D]'
@@ -404,9 +412,10 @@ export function AvailabilityPage() {
               <button
                 type="button"
                 role="tab"
+                disabled={isSaving}
                 aria-selected={innerTab === 'pricing'}
                 onClick={() => handleSelectInnerTab('pricing')}
-                className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] px-[16px] py-[8px] font-geist text-[13px] leading-none transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] px-[16px] py-[8px] font-geist text-[13px] leading-none transition-colors disabled:cursor-not-allowed ${
                   innerTab === 'pricing'
                     ? 'bg-[#18171D] font-semibold text-white'
                     : 'font-medium text-[#5F5F69] hover:text-[#18171D]'
@@ -444,7 +453,7 @@ export function AvailabilityPage() {
                 <div className="mt-4 divide-y divide-[#E2E0E6]">
                   {bookingsState.availability.map((dayItem, dayIndex) => {
                     const isCopyOpen = copyMenuDay === dayItem.day;
-                    const isAddOpen = addMenuDay === dayItem.day;
+                    const isAddOpen = addMenuAnchor?.day === dayItem.day;
                     const openPopoverAbove = dayIndex >= 4;
 
                     return (
@@ -455,9 +464,10 @@ export function AvailabilityPage() {
                         {/* Day Checkbox + Name */}
                         <button
                           type="button"
+                          disabled={isSaving}
                           onClick={() => toggleDay(dayItem.day)}
                           aria-pressed={dayItem.enabled}
-                          className="flex shrink-0 cursor-pointer items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D]"
+                          className="flex shrink-0 cursor-pointer items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D] disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <span
                             className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
@@ -488,6 +498,7 @@ export function AvailabilityPage() {
                                 >
                                   <select
                                     aria-label={`${dayItem.day} start time`}
+                                    disabled={isSaving}
                                     value={slot.start}
                                     onChange={(e) =>
                                       handleUpdateSlot(
@@ -497,7 +508,7 @@ export function AvailabilityPage() {
                                         e.target.value,
                                       )
                                     }
-                                    className="cursor-pointer appearance-none bg-transparent pr-0.5 text-[12.5px] font-medium text-[#18171D] focus:outline-none"
+                                    className="cursor-pointer appearance-none bg-transparent pr-0.5 text-[12.5px] font-medium text-[#18171D] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                                   >
                                     {TIME_OPTIONS.slice(0, -1).map((t) => (
                                       <option key={t} value={t}>
@@ -510,6 +521,7 @@ export function AvailabilityPage() {
                                   </span>
                                   <select
                                     aria-label={`${dayItem.day} end time`}
+                                    disabled={isSaving}
                                     value={slot.end}
                                     onChange={(e) =>
                                       handleUpdateSlot(
@@ -519,7 +531,7 @@ export function AvailabilityPage() {
                                         e.target.value,
                                       )
                                     }
-                                    className="cursor-pointer appearance-none bg-transparent pl-0.5 text-[12.5px] font-medium text-[#18171D] focus:outline-none"
+                                    className="cursor-pointer appearance-none bg-transparent pl-0.5 text-[12.5px] font-medium text-[#18171D] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                                   >
                                     {TIME_OPTIONS.filter(
                                       (t) => timeToMinutes(t) > timeToMinutes(slot.start),
@@ -531,9 +543,10 @@ export function AvailabilityPage() {
                                   </select>
                                   <button
                                     type="button"
+                                    disabled={isSaving}
                                     onClick={() => handleRemoveSlot(dayItem.day, slot.id)}
                                     aria-label={`Remove ${dayItem.day} slot`}
-                                    className="ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-[#8E8D99] transition-colors hover:bg-[#F5F6F9] hover:text-[#18171D]"
+                                    className="ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-[#8E8D99] transition-colors hover:bg-[#F5F6F9] hover:text-[#18171D] disabled:cursor-not-allowed disabled:opacity-50"
                                   >
                                     <X size={11} weight="bold" aria-hidden="true" />
                                   </button>
@@ -544,15 +557,23 @@ export function AvailabilityPage() {
                               <div className="relative">
                                 <button
                                   type="button"
+                                  disabled={isSaving}
+                                  data-add-hours-trigger="true"
                                   aria-label={`Add hours for ${dayItem.day}`}
                                   aria-expanded={isAddOpen}
-                                  onClick={() => {
+                                  onClick={(event) => {
                                     setCopyMenuDay(null);
-                                    setAddMenuDay((prev) =>
-                                      prev === dayItem.day ? null : dayItem.day,
-                                    );
+                                    if (isAddOpen) {
+                                      setAddMenuAnchor(null);
+                                      return;
+                                    }
+                                    const rect = event.currentTarget.getBoundingClientRect();
+                                    setAddMenuAnchor({
+                                      day: dayItem.day,
+                                      position: computeAddSlotPopoverPosition(rect),
+                                    });
                                   }}
-                                  className={`flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[8px] border transition-colors ${
+                                  className={`flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[8px] border transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                                     isAddOpen
                                       ? 'border-[#18171D] bg-[#F5F6F9] text-[#18171D]'
                                       : 'border-[#E2E0E6] bg-white text-[#353241] hover:border-[#C9C6D0]'
@@ -561,15 +582,15 @@ export function AvailabilityPage() {
                                   <Plus size={14} weight="bold" aria-hidden="true" />
                                 </button>
 
-                                {isAddOpen ? (
+                                {isAddOpen && addMenuAnchor ? (
                                   <AddTimeSlotPopover
                                     dayName={dayItem.day}
                                     existingSlots={dayItem.slots}
-                                    openAbove={openPopoverAbove}
+                                    position={addMenuAnchor.position}
                                     onSelectStartTime={(time) =>
                                       handleAddSlotFromPopover(dayItem.day, time)
                                     }
-                                    onClose={() => setAddMenuDay(null)}
+                                    onClose={() => setAddMenuAnchor(null)}
                                   />
                                 ) : null}
                               </div>
@@ -587,14 +608,15 @@ export function AvailabilityPage() {
                             <>
                               <button
                                 type="button"
+                                disabled={isSaving}
                                 onClick={() => {
-                                  setAddMenuDay(null);
+                                  setAddMenuAnchor(null);
                                   setCopyMenuDay((prev) =>
                                     prev === dayItem.day ? null : dayItem.day,
                                   );
                                 }}
                                 aria-expanded={isCopyOpen}
-                                className={`cursor-pointer rounded px-1.5 py-1 font-geist text-[12px] font-medium transition-colors ${
+                                className={`cursor-pointer rounded px-1.5 py-1 font-geist text-[12px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                                   isCopyOpen
                                     ? 'bg-[#F5F6F9] text-[#18171D]'
                                     : 'text-[#8E8D99] hover:text-[#18171D]'
@@ -678,9 +700,10 @@ export function AvailabilityPage() {
                           </div>
                           <button
                             type="button"
+                            disabled={isSaving}
                             onClick={() => removeUnavailableRange(range.id)}
                             aria-label={`Remove ${range.note || 'blocked'} dates`}
-                            className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-[#8E8D99] transition-colors hover:bg-white hover:text-[#18171D]"
+                            className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-[#8E8D99] transition-colors hover:bg-white hover:text-[#18171D] disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <X size={13} weight="bold" aria-hidden="true" />
                           </button>
@@ -696,8 +719,9 @@ export function AvailabilityPage() {
 
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setUnavailableModalOpen(true)}
-                  className="w-full cursor-pointer rounded-[10px] border border-[#E2E0E6] bg-white px-3.5 py-2.5 font-geist text-[13px] leading-none font-semibold text-[#18171D] transition-colors hover:bg-[#FAFAF8]"
+                  className="w-full cursor-pointer rounded-[10px] border border-[#E2E0E6] bg-white px-3.5 py-2.5 font-geist text-[13px] leading-none font-semibold text-[#18171D] transition-colors hover:bg-[#FAFAF8] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   Add unavailable days
                 </button>
@@ -725,6 +749,7 @@ export function AvailabilityPage() {
                     <div className="relative">
                       <select
                         id="rule-break"
+                        disabled={isSaving}
                         value={bookingsState.bookingRules.breakMinutes}
                         onChange={(e) =>
                           setBookingRules({
@@ -732,7 +757,7 @@ export function AvailabilityPage() {
                             breakMinutes: Number(e.target.value),
                           })
                         }
-                        className="cursor-pointer appearance-none rounded-[8px] bg-[#F5F6F9] py-1.5 pr-7 pl-2.5 font-geist text-[13px] font-medium text-[#18171D] focus:outline-none"
+                        className="cursor-pointer appearance-none rounded-[8px] bg-[#F5F6F9] py-1.5 pr-7 pl-2.5 font-geist text-[13px] font-medium text-[#18171D] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {BREAK_OPTIONS.map((mins) => (
                           <option key={mins} value={mins}>
@@ -758,6 +783,7 @@ export function AvailabilityPage() {
                     <div className="relative">
                       <select
                         id="rule-notice"
+                        disabled={isSaving}
                         value={bookingsState.bookingRules.noticeHours}
                         onChange={(e) =>
                           setBookingRules({
@@ -765,7 +791,7 @@ export function AvailabilityPage() {
                             noticeHours: Number(e.target.value),
                           })
                         }
-                        className="cursor-pointer appearance-none rounded-[8px] bg-[#F5F6F9] py-1.5 pr-7 pl-2.5 font-geist text-[13px] font-medium text-[#18171D] focus:outline-none"
+                        className="cursor-pointer appearance-none rounded-[8px] bg-[#F5F6F9] py-1.5 pr-7 pl-2.5 font-geist text-[13px] font-medium text-[#18171D] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {NOTICE_OPTIONS.map((hrs) => (
                           <option key={hrs} value={hrs}>
@@ -791,6 +817,7 @@ export function AvailabilityPage() {
                     <div className="relative">
                       <select
                         id="rule-window"
+                        disabled={isSaving}
                         value={bookingsState.bookingRules.maxDaysAhead}
                         onChange={(e) =>
                           setBookingRules({
@@ -798,7 +825,7 @@ export function AvailabilityPage() {
                             maxDaysAhead: Number(e.target.value),
                           })
                         }
-                        className="cursor-pointer appearance-none rounded-[8px] bg-[#F5F6F9] py-1.5 pr-7 pl-2.5 font-geist text-[13px] font-medium text-[#18171D] focus:outline-none"
+                        className="cursor-pointer appearance-none rounded-[8px] bg-[#F5F6F9] py-1.5 pr-7 pl-2.5 font-geist text-[13px] font-medium text-[#18171D] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {WINDOW_OPTIONS.map((days) => (
                           <option key={days} value={days}>
@@ -817,8 +844,9 @@ export function AvailabilityPage() {
 
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setBookingRules(RECOMMENDED_BOOKING_RULES)}
-                  className="w-fit cursor-pointer font-geist text-[12px] font-medium text-[#353241] underline underline-offset-2 hover:text-[#18171D]"
+                  className="w-fit cursor-pointer font-geist text-[12px] font-medium text-[#353241] underline underline-offset-2 hover:text-[#18171D] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   Reset to recommended
                 </button>
@@ -876,9 +904,10 @@ export function AvailabilityPage() {
                       type="number"
                       min={0}
                       step={100}
+                      disabled={isSaving}
                       value={bookingsState.pricePerSession}
                       onChange={(e) => setPricePerSession(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full font-geist text-[15px] font-semibold text-[#18171D] focus:outline-none"
+                      className="w-full font-geist text-[15px] font-semibold text-[#18171D] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                     />
                   </div>
                 </div>
@@ -893,9 +922,10 @@ export function AvailabilityPage() {
                   <div className="relative">
                     <select
                       id="pricing-duration"
+                      disabled={isSaving}
                       value={bookingsState.sessionDurationMinutes}
                       onChange={(e) => setSessionDurationMinutes(Number(e.target.value))}
-                      className="h-[44px] w-full cursor-pointer appearance-none rounded-[10px] border border-[#E2E0E6] bg-white pr-8 pl-3.5 font-geist text-[14px] font-medium text-[#18171D] focus:border-[#18171D] focus:outline-none"
+                      className="h-[44px] w-full cursor-pointer appearance-none rounded-[10px] border border-[#E2E0E6] bg-white pr-8 pl-3.5 font-geist text-[14px] font-medium text-[#18171D] focus:border-[#18171D] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {DURATION_OPTIONS.map((mins) => (
                         <option key={mins} value={mins}>

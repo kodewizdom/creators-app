@@ -160,7 +160,7 @@ export function WebsiteBrowserPreview({
 
       {/* Scaled Miniature Creator Page Preview (no internal scrollbar) */}
       <div
-        className="w-full overflow-hidden bg-white"
+        className="w-full overflow-hidden bg-white [&_h1]:[font-family:inherit] [&_h2]:[font-family:inherit] [&_h3]:[font-family:inherit] [&_h4]:[font-family:inherit]"
         style={{ fontFamily: previewFontFamily }}
       >
         {/* Preview Navbar */}

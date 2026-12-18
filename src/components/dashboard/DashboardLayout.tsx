@@ -340,7 +340,7 @@ export function DashboardLayout({
           </button>
         </div>
 
-        <main className="mx-auto flex w-full max-w-[1174px] flex-1 flex-col gap-4 px-5 py-5 sm:px-8 lg:gap-5 lg:px-10 lg:py-7">
+        <main className="mx-auto flex w-full max-w-[1174px] flex-1 flex-col gap-4 px-5 pt-5 pb-14 sm:px-8 lg:gap-5 lg:px-10 lg:py-7 lg:pb-7">
           {navNotice ? (
             <div
               role="status"

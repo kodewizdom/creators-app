@@ -166,3 +166,38 @@ export function formatRangeSummary(startIso: string, endIso: string): string {
   const eText = `${WEEKDAY_SHORT[e.getDay()]}, ${MONTH_SHORT[e.getMonth()]} ${e.getDate()}`;
   return `${sText} – ${eText} · ${days} days unavailable`;
 }
+
+export interface AddSlotPopoverPosition {
+  left: number;
+  top?: number;
+  bottom?: number;
+  maxListHeight: number;
+}
+
+const ADD_POPOVER_WIDTH = 196;
+const ADD_POPOVER_EST_HEIGHT = 272;
+const VIEWPORT_MARGIN = 12;
+
+export function computeAddSlotPopoverPosition(rect: DOMRect): AddSlotPopoverPosition {
+  const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 1440;
+  const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 900;
+
+  const left = Math.min(
+    viewportWidth - ADD_POPOVER_WIDTH - VIEWPORT_MARGIN,
+    Math.max(VIEWPORT_MARGIN, rect.left),
+  );
+
+  const spaceBelow = viewportHeight - rect.bottom - VIEWPORT_MARGIN;
+  const spaceAbove = rect.top - VIEWPORT_MARGIN;
+  const openAbove = spaceBelow < ADD_POPOVER_EST_HEIGHT && spaceAbove > spaceBelow;
+
+  if (openAbove) {
+    const bottom = Math.max(VIEWPORT_MARGIN, viewportHeight - rect.top + 6);
+    const maxListHeight = Math.max(120, Math.min(210, spaceAbove - 62));
+    return { left, bottom, maxListHeight };
+  }
+
+  const top = Math.max(VIEWPORT_MARGIN, rect.bottom + 6);
+  const maxListHeight = Math.max(120, Math.min(210, spaceBelow - 62));
+  return { left, top, maxListHeight };
+}

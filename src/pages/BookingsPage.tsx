@@ -23,6 +23,7 @@ import {
 import { computeUpcomingMenuPosition } from '../components/bookings/upcomingMenuPosition';
 import { DashboardLayout } from '../components/dashboard/DashboardLayout';
 import { ROUTES, useApp, type CallRequest } from '../context/AppContext';
+import { sortUpcomingCalls } from '../utils/bookingSort';
 
 const KPI_SUMMARY_CARDS = [
   { id: 'streams', label: 'Total live streams', value: '1,000', delta: '+12' },
@@ -90,7 +91,9 @@ export function BookingsPage() {
 
   const isIntro = !bookingsState.bookingsSetupComplete;
   const pendingCalls = bookingsState.bookings.filter((b) => b.status === 'pending');
-  const upcomingCalls = bookingsState.bookings.filter((b) => b.status === 'upcoming');
+  const upcomingCalls = sortUpcomingCalls(
+    bookingsState.bookings.filter((b) => b.status === 'upcoming'),
+  );
   const pastCalls = bookingsState.bookings.filter(
     (b) => b.status === 'declined' || b.status === 'cancelled' || b.status === 'completed',
   );
