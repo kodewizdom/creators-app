@@ -13,6 +13,8 @@ export const ROUTES = {
   authLogin: '/auth/login',
   authSignup: '/auth/signup',
   authOtp: '/auth/otp',
+  authForgotPassword: '/auth/forgot-password',
+  authCheckInbox: '/auth/check-inbox',
   onboardingProfile: '/onboarding/profile',
   onboardingWebsite: '/onboarding/website',
   bookings: '/bookings',
@@ -298,7 +300,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: 'No account found for this email.' };
       }
       if (matched.password !== password) {
-        return { ok: false, error: 'Incorrect password. Please try again.' };
+        return { ok: false, error: 'Incorrect password. Try again or reset it.' };
       }
 
       const redirectTo = getPostAuthRoute('existing');

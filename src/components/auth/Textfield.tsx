@@ -25,7 +25,7 @@ export const Textfield = forwardRef<HTMLInputElement, TextfieldProps>(function T
         {...props}
       />
       {trailingElement ? (
-        <div className="absolute inset-y-0 right-3 flex items-center">{trailingElement}</div>
+        <div className="absolute inset-y-0 right-4 flex items-center">{trailingElement}</div>
       ) : null}
     </div>
   );

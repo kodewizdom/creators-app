@@ -5,6 +5,7 @@ interface AuthLayoutProps {
   footer?: ReactNode;
   backdropVariant?: 'auth' | 'onboarding';
   cardWidth?: 'auth' | 'profile';
+  align?: 'center' | 'stretch';
 }
 
 export function AuthLayout({
@@ -12,6 +13,7 @@ export function AuthLayout({
   footer,
   backdropVariant = 'auth',
   cardWidth = 'auth',
+  align = 'center',
 }: AuthLayoutProps) {
   const overlayClasses =
     backdropVariant === 'auth'
@@ -22,6 +24,8 @@ export function AuthLayout({
     cardWidth === 'auth'
       ? 'max-w-[560px] shadow-auth-card'
       : 'max-w-[440px] shadow-profile-card';
+
+  const alignClass = align === 'center' ? 'items-center' : 'items-stretch';
 
   return (
     <main
@@ -34,7 +38,7 @@ export function AuthLayout({
         className={`relative z-10 w-full overflow-hidden rounded-[24px] border border-border bg-card ${cardSizeClasses}`}
       >
         <div
-          className={`flex flex-col items-center gap-6 px-6 pt-10 sm:px-12 sm:pt-12 ${
+          className={`flex flex-col ${alignClass} gap-6 px-6 pt-10 sm:px-12 sm:pt-12 ${
             footer ? 'pb-8' : 'pb-10 sm:pb-12'
           }`}
         >

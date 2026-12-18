@@ -29,11 +29,16 @@ function validateIdentifier(mode: AuthInputMode, rawValue: string): string | nul
 
 export function AuthPage() {
   const navigate = useNavigate();
-  const { beginEmailAuth, beginPhoneAuth, isExistingIdentifier, loginWithSocial } = useApp();
+  const { pendingAuth, beginEmailAuth, beginPhoneAuth, isExistingIdentifier, loginWithSocial } =
+    useApp();
 
-  const [mode, setMode] = useState<AuthInputMode>('email');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [mode, setMode] = useState<AuthInputMode>(pendingAuth?.method ?? 'email');
+  const [email, setEmail] = useState(
+    pendingAuth?.method === 'email' ? pendingAuth.identifier : '',
+  );
+  const [phone, setPhone] = useState(
+    pendingAuth?.method === 'phone' ? pendingAuth.identifier : '',
+  );
   const [error, setError] = useState<string | null>(null);
 
   const inputRef = useRef<HTMLInputElement>(null);

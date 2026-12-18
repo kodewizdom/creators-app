@@ -2,8 +2,11 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider, ROUTES } from './context/AppContext';
 import { AuthPage } from './pages/AuthPage';
 import { AuthStepPlaceholder } from './pages/AuthStepPlaceholder';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LandingPage } from './pages/LandingPage';
+import { LoginPasswordPage } from './pages/LoginPasswordPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { SignupPasswordPage } from './pages/SignupPasswordPage';
 
 export function App() {
   return (
@@ -12,25 +15,15 @@ export function App() {
         <Routes>
           <Route path={ROUTES.landing} element={<LandingPage />} />
           <Route path={ROUTES.auth} element={<AuthPage />} />
+          <Route path={ROUTES.authLogin} element={<LoginPasswordPage />} />
+          <Route path={ROUTES.authSignup} element={<SignupPasswordPage />} />
           <Route
-            path={ROUTES.authLogin}
-            element={
-              <AuthStepPlaceholder
-                title="Enter your password"
-                screenCode="3b — Existing Account"
-                description="Next auth step placeholder for existing email login."
-              />
-            }
+            path={ROUTES.authForgotPassword}
+            element={<ForgotPasswordPage key="request" step="request" />}
           />
           <Route
-            path={ROUTES.authSignup}
-            element={
-              <AuthStepPlaceholder
-                title="Create a password"
-                screenCode="3c — New Account"
-                description="Next auth step placeholder for new email registration."
-              />
-            }
+            path={ROUTES.authCheckInbox}
+            element={<ForgotPasswordPage key="sent" step="sent" />}
           />
           <Route
             path={ROUTES.authOtp}
