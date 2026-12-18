@@ -42,6 +42,7 @@ export interface StoredUser {
   themeFont: WebsiteFontTheme;
   profileCompleted: boolean;
   onboardingCompleted: boolean;
+  bookingsSetupComplete: boolean;
 }
 
 export interface StoredSession {
@@ -103,6 +104,7 @@ export interface CallRequest {
 
 export interface BookingsState {
   hasConfiguredAvailability: boolean;
+  bookingsSetupComplete: boolean;
   bookings: CallRequest[];
   availability: DayAvailability[];
   unavailableDates: string[];
@@ -151,6 +153,7 @@ interface AppContextValue {
   }) => ActionResult;
   signOut: () => void;
   setHasConfiguredAvailability: (configured: boolean) => void;
+  setBookingsSetupComplete: (complete: boolean) => void;
   updateBookingStatus: (bookingId: string, status: BookingStatus) => void;
   setAvailability: (availability: DayAvailability[]) => void;
   addUnavailableDate: (dateIso: string) => void;
@@ -171,6 +174,7 @@ export const SEED_EXISTING_USER: StoredUser = {
   themeFont: 'Geist',
   profileCompleted: true,
   onboardingCompleted: true,
+  bookingsSetupComplete: true,
 };
 
 const DEFAULT_CREATOR: CreatorProfile = {
@@ -227,6 +231,7 @@ const INITIAL_BOOKINGS: CallRequest[] = [
 
 const INITIAL_BOOKINGS_STATE: BookingsState = {
   hasConfiguredAvailability: false,
+  bookingsSetupComplete: false,
   bookings: INITIAL_BOOKINGS,
   availability: DEFAULT_AVAILABILITY,
   unavailableDates: [],
@@ -257,8 +262,11 @@ function isValidThemeFont(value: unknown): value is WebsiteFontTheme {
 function coerceStoredUser(raw: unknown): StoredUser | null {
   if (!raw || typeof raw !== 'object') return null;
   const record = raw as Record<string, unknown>;
+  const email = typeof record.email === 'string' ? record.email : '';
+  const isSeededAanya = normalizeEmail(email) === normalizeEmail(SEED_EXISTING_EMAIL);
+
   return {
-    email: typeof record.email === 'string' ? record.email : '',
+    email,
     phone: typeof record.phone === 'string' ? record.phone : '',
     password: typeof record.password === 'string' ? record.password : '',
     firstName: typeof record.firstName === 'string' ? record.firstName : '',
@@ -269,6 +277,10 @@ function coerceStoredUser(raw: unknown): StoredUser | null {
     themeFont: isValidThemeFont(record.themeFont) ? record.themeFont : 'Geist',
     profileCompleted: Boolean(record.profileCompleted),
     onboardingCompleted: Boolean(record.onboardingCompleted),
+    bookingsSetupComplete:
+      typeof record.bookingsSetupComplete === 'boolean'
+        ? record.bookingsSetupComplete
+        : isSeededAanya,
   };
 }
 
@@ -466,7 +478,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
   const [auth, setAuth] = useState<AuthState>(initialStore.initialAuth);
   const [pendingAuth, setPendingAuth] = useState<PendingAuthState | null>(null);
-  const [bookingsState, setBookingsState] = useState<BookingsState>(INITIAL_BOOKINGS_STATE);
+  const [bookingsState, setBookingsState] = useState<BookingsState>(() => {
+    const initialSetupComplete = initialStore.initialSession?.user.bookingsSetupComplete ?? false;
+    return {
+      ...INITIAL_BOOKINGS_STATE,
+      hasConfiguredAvailability: initialSetupComplete,
+      bookingsSetupComplete: initialSetupComplete,
+    };
+  });
 
   const takenUsernames = useMemo(() => {
     const taken = new Set<string>(INITIAL_TAKEN_USERNAMES.map((u) => u.toLowerCase()));
@@ -513,6 +532,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveSessionToStorage(session);
       setActiveUser(user);
       setAuth(userToAuthState(user, authMethod, identifier, accountType));
+      setBookingsState((prev) => ({
+        ...prev,
+        hasConfiguredAvailability: user.bookingsSetupComplete,
+        bookingsSetupComplete: user.bookingsSetupComplete,
+      }));
     },
     [],
   );
@@ -577,6 +601,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         themeFont: 'Geist',
         profileCompleted: false,
         onboardingCompleted: false,
+        bookingsSetupComplete: false,
       };
 
       const nextUsers = [...users, newUser];
@@ -641,6 +666,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         themeFont: 'Geist',
         profileCompleted: false,
         onboardingCompleted: false,
+        bookingsSetupComplete: false,
       };
 
       const nextUsers = [...users, newPhoneUser];
@@ -681,6 +707,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         themeFont: 'Geist',
         profileCompleted: false,
         onboardingCompleted: false,
+        bookingsSetupComplete: false,
       };
 
       const nextUsers = [...users, newSocialUser];
@@ -836,11 +863,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setPendingAuth(null);
     setActiveUser(null);
     setAuth(INITIAL_AUTH_STATE);
+    setBookingsState((prev) => ({
+      ...prev,
+      hasConfiguredAvailability: false,
+      bookingsSetupComplete: false,
+    }));
   }, []);
 
-  const setHasConfiguredAvailability = useCallback((configured: boolean) => {
-    setBookingsState((prev) => ({ ...prev, hasConfiguredAvailability: configured }));
-  }, []);
+  const setHasConfiguredAvailability = useCallback(
+    (configured: boolean) => {
+      setBookingsState((prev) => ({
+        ...prev,
+        hasConfiguredAvailability: configured,
+        bookingsSetupComplete: configured,
+      }));
+
+      if (activeUser && auth.isAuthenticated) {
+        const updatedUser: StoredUser = {
+          ...activeUser,
+          bookingsSetupComplete: configured,
+        };
+
+        const nextUsers = users.some((u) => matchesSessionUser(u, activeUser))
+          ? users.map((u) => (matchesSessionUser(u, activeUser) ? updatedUser : u))
+          : [...users, updatedUser];
+
+        saveUsersToStorage(nextUsers);
+        setUsers(nextUsers);
+
+        const session = buildSessionPayload(
+          updatedUser,
+          auth.authMethod ?? 'email',
+          auth.identifier || updatedUser.email || updatedUser.phone,
+        );
+        saveSessionToStorage(session);
+        setActiveUser(updatedUser);
+      }
+    },
+    [activeUser, auth, users],
+  );
 
   const updateBookingStatus = useCallback((bookingId: string, status: BookingStatus) => {
     setBookingsState((prev) => ({
@@ -899,6 +960,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       completeWebsiteOnboarding,
       signOut,
       setHasConfiguredAvailability,
+      setBookingsSetupComplete: setHasConfiguredAvailability,
       updateBookingStatus,
       setAvailability,
       addUnavailableDate,

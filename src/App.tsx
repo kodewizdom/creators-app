@@ -1,11 +1,12 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider, ROUTES } from './context/AppContext';
 import { AuthPage } from './pages/AuthPage';
+import { AvailabilityPage } from './pages/AvailabilityPage';
+import { BookingsPage } from './pages/BookingsPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPasswordPage } from './pages/LoginPasswordPage';
 import { OtpVerificationPage } from './pages/OtpVerificationPage';
-import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ProfileCompletionPage } from './pages/ProfileCompletionPage';
 import { SignupPasswordPage } from './pages/SignupPasswordPage';
 import { WebsitePreviewPage } from './pages/WebsitePreviewPage';
@@ -30,26 +31,8 @@ export function App() {
           <Route path={ROUTES.authOtp} element={<OtpVerificationPage />} />
           <Route path={ROUTES.onboardingProfile} element={<ProfileCompletionPage />} />
           <Route path={ROUTES.onboardingWebsite} element={<WebsitePreviewPage />} />
-          <Route
-            path={ROUTES.bookings}
-            element={
-              <PlaceholderPage
-                title="Bookings & Calls Dashboard"
-                routeCode="C0 / C1 / C23–C51b"
-                description="Placeholder shell for creator calls, upcoming bookings, requests, and notifications."
-              />
-            }
-          />
-          <Route
-            path={ROUTES.bookingsAvailability}
-            element={
-              <PlaceholderPage
-                title="Availability & Pricing"
-                routeCode="C5 / C25–C27 / C40–C42"
-                description="Placeholder shell for configuring creator weekly hours, unavailable dates, and call pricing."
-              />
-            }
-          />
+          <Route path={ROUTES.bookings} element={<BookingsPage />} />
+          <Route path={ROUTES.bookingsAvailability} element={<AvailabilityPage />} />
           <Route path="*" element={<Navigate to={ROUTES.landing} replace />} />
         </Routes>
       </BrowserRouter>
