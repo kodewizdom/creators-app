@@ -6,6 +6,7 @@ import { LandingPage } from './pages/LandingPage';
 import { LoginPasswordPage } from './pages/LoginPasswordPage';
 import { OtpVerificationPage } from './pages/OtpVerificationPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { ProfileCompletionPage } from './pages/ProfileCompletionPage';
 import { SignupPasswordPage } from './pages/SignupPasswordPage';
 
 export function App() {
@@ -26,16 +27,7 @@ export function App() {
             element={<ForgotPasswordPage key="sent" step="sent" />}
           />
           <Route path={ROUTES.authOtp} element={<OtpVerificationPage />} />
-          <Route
-            path={ROUTES.onboardingProfile}
-            element={
-              <PlaceholderPage
-                title="Profile Completion"
-                routeCode="3f — PRO-001 / PRO-002"
-                description="Placeholder shell for new creator avatar upload, crop, name, and username setup."
-              />
-            }
-          />
+          <Route path={ROUTES.onboardingProfile} element={<ProfileCompletionPage />} />
           <Route
             path={ROUTES.onboardingWebsite}
             element={

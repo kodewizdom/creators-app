@@ -5,7 +5,7 @@ export const SEED_EXISTING_EMAIL = 'aanya@example.com';
 export const SEED_EXISTING_PASSWORD = 'Password@123';
 export const SEED_EXISTING_PHONE = '+91 98765 43210';
 export const SEED_VALID_OTP = '123456';
-export const INITIAL_TAKEN_USERNAMES = ['aanya', 'admin', 'creator'] as const;
+export const INITIAL_TAKEN_USERNAMES = ['aanya', 'admin', 'creator', 'creators'] as const;
 
 export const ROUTES = {
   landing: '/',

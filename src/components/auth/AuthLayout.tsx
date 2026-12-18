@@ -20,10 +20,14 @@ export function AuthLayout({
       ? 'bg-white/80 backdrop-blur-[2px]'
       : 'bg-white/50 backdrop-blur-[9.3px]';
 
-  const cardSizeClasses =
-    cardWidth === 'auth'
-      ? 'max-w-[560px] shadow-auth-card'
-      : 'max-w-[440px] shadow-profile-card';
+  const isProfile = cardWidth === 'profile';
+  const cardClasses = isProfile
+    ? 'max-w-[440px] rounded-[16px] shadow-profile-card'
+    : 'max-w-[560px] rounded-[24px] shadow-auth-card';
+
+  const innerPaddingClasses = isProfile
+    ? 'px-6 py-10 sm:px-[40px] sm:py-[48px]'
+    : `px-6 pt-10 sm:px-12 sm:pt-12 ${footer ? 'pb-8' : 'pb-10 sm:pb-12'}`;
 
   const alignClass = align === 'center' ? 'items-center' : 'items-stretch';
 
@@ -35,13 +39,9 @@ export function AuthLayout({
       <div className={`pointer-events-none fixed inset-0 ${overlayClasses}`} aria-hidden="true" />
 
       <div
-        className={`relative z-10 w-full overflow-hidden rounded-[24px] border border-border bg-card ${cardSizeClasses}`}
+        className={`relative z-10 w-full overflow-hidden border border-border bg-card ${cardClasses}`}
       >
-        <div
-          className={`flex flex-col ${alignClass} gap-6 px-6 pt-10 sm:px-12 sm:pt-12 ${
-            footer ? 'pb-8' : 'pb-10 sm:pb-12'
-          }`}
-        >
+        <div className={`flex flex-col ${alignClass} gap-6 ${innerPaddingClasses}`}>
           {children}
         </div>
 
