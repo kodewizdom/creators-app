@@ -4,6 +4,9 @@
   /* Font stacks */
   --font-geist-stack: 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-inter-stack: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-figtree-stack: 'Figtree', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-dm-sans-stack: 'DM Sans', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-urbanist-stack: 'Urbanist', ui-sans-serif, system-ui, -apple-system, sans-serif;
 
   /* Text tokens */
   --text-primary: #353241;

@@ -8,6 +8,7 @@ import { OtpVerificationPage } from './pages/OtpVerificationPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { ProfileCompletionPage } from './pages/ProfileCompletionPage';
 import { SignupPasswordPage } from './pages/SignupPasswordPage';
+import { WebsitePreviewPage } from './pages/WebsitePreviewPage';
 
 export function App() {
   return (
@@ -28,16 +29,7 @@ export function App() {
           />
           <Route path={ROUTES.authOtp} element={<OtpVerificationPage />} />
           <Route path={ROUTES.onboardingProfile} element={<ProfileCompletionPage />} />
-          <Route
-            path={ROUTES.onboardingWebsite}
-            element={
-              <PlaceholderPage
-                title="Your Website (Preview + Customize)"
-                routeCode="3g"
-                description="Placeholder shell for creator website preview and theme customization."
-              />
-            }
-          />
+          <Route path={ROUTES.onboardingWebsite} element={<WebsitePreviewPage />} />
           <Route
             path={ROUTES.bookings}
             element={

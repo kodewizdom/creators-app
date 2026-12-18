@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { BackButton } from '../components/auth/BackButton';
 import { EmailChip } from '../components/auth/EmailChip';
@@ -13,7 +12,6 @@ interface ForgotPasswordPageProps {
 export function ForgotPasswordPage({ step }: ForgotPasswordPageProps) {
   const navigate = useNavigate();
   const { pendingAuth } = useApp();
-  const [resent, setResent] = useState(false);
 
   if (!pendingAuth || pendingAuth.method !== 'email') {
     return <Navigate to={ROUTES.auth} replace />;
@@ -22,18 +20,14 @@ export function ForgotPasswordPage({ step }: ForgotPasswordPageProps) {
   const email = pendingAuth.identifier;
 
   const handleBack = () => {
-    navigate(step === 'request' ? ROUTES.authLogin : ROUTES.authForgotPassword);
-  };
-
-  const handleResend = () => {
-    setResent(true);
+    navigate(step === 'sent' ? ROUTES.authLogin : ROUTES.authCheckInbox);
   };
 
   return (
     <AuthLayout backdropVariant="onboarding" cardWidth="auth" align="stretch">
       <BackButton
         onClick={handleBack}
-        label={step === 'request' ? 'Back to password login' : 'Back to reset password'}
+        label={step === 'sent' ? 'Back to password login' : 'Back to check your inbox'}
       />
 
       <EmailChip email={email} onEdit={() => navigate(ROUTES.auth)} />
@@ -68,27 +62,15 @@ export function ForgotPasswordPage({ step }: ForgotPasswordPageProps) {
             Back to Log In
           </PrimaryButton>
 
-          <div className="flex w-full flex-col items-center gap-1">
-            <p className="text-center font-inter text-[13px] leading-[18px] font-normal text-text-placeholder">
-              Didn&apos;t get it?{' '}
-              <button
-                type="button"
-                onClick={handleResend}
-                className="cursor-pointer font-inter text-[13px] leading-[18px] font-normal text-text-placeholder underline-offset-2 transition-colors hover:text-text-action hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
-              >
-                Resend link
-              </button>
-            </p>
-            {resent ? (
-              <p
-                role="status"
-                aria-live="polite"
-                className="text-center font-inter text-[12px] leading-[16px] font-normal text-accent-green"
-              >
-                Reset link resent to {email}.
-              </p>
-            ) : null}
-          </div>
+          <p className="w-full text-left font-inter text-[13px] leading-[18px] font-normal text-text-placeholder">
+            Didn&apos;t get it?{' '}
+            <Link
+              to={ROUTES.authForgotPassword}
+              className="font-inter text-[13px] leading-[18px] font-normal text-text-placeholder underline-offset-2 transition-colors hover:text-text-action hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
+            >
+              Resend link
+            </Link>
+          </p>
         </>
       )}
     </AuthLayout>

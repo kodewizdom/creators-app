@@ -86,7 +86,7 @@ export function LoginPasswordPage() {
 
           <div className="flex w-full justify-end">
             <Link
-              to={ROUTES.authForgotPassword}
+              to={ROUTES.authCheckInbox}
               className="font-geist text-[16px] leading-[24px] font-semibold text-text-action hover:underline focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-text-action"
             >
               Forgot password?

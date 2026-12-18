@@ -24,6 +24,8 @@ export const ROUTES = {
 export type AuthMethod = 'email' | 'phone' | 'google' | 'apple';
 export type AccountType = 'existing' | 'new';
 export type BookingStatus = 'pending' | 'upcoming' | 'declined' | 'cancelled' | 'completed';
+export type WebsiteColorTheme = 'purple' | 'charcoal' | 'orange' | 'red';
+export type WebsiteFontTheme = 'Geist' | 'Figtree' | 'DM Sans' | 'Urbanist';
 
 export interface PendingAuthState {
   method: 'email' | 'phone';
@@ -37,7 +39,8 @@ export interface CreatorProfile {
   username: string;
   avatarUrl: string | null;
   websitePublished: boolean;
-  websiteTheme: 'minimal' | 'editorial' | 'bold';
+  websiteColor: WebsiteColorTheme;
+  websiteFont: WebsiteFontTheme;
 }
 
 export interface AuthState {
@@ -118,7 +121,14 @@ interface AppContextValue {
   completeProfile: (
     profile: Pick<CreatorProfile, 'firstName' | 'lastName' | 'username' | 'avatarUrl'>,
   ) => ActionResult;
-  completeWebsiteSetup: (theme?: CreatorProfile['websiteTheme']) => ActionResult;
+  setWebsiteCustomization: (customization: {
+    color?: WebsiteColorTheme;
+    font?: WebsiteFontTheme;
+  }) => void;
+  completeWebsiteSetup: (customization?: {
+    color?: WebsiteColorTheme;
+    font?: WebsiteFontTheme;
+  }) => ActionResult;
   logout: () => void;
   setHasConfiguredAvailability: (configured: boolean) => void;
   updateBookingStatus: (bookingId: string, status: BookingStatus) => void;
@@ -135,7 +145,8 @@ const DEFAULT_CREATOR: CreatorProfile = {
   username: '',
   avatarUrl: null,
   websitePublished: false,
-  websiteTheme: 'minimal',
+  websiteColor: 'purple',
+  websiteFont: 'Geist',
 };
 
 const SEEDED_CREATOR: CreatorProfile = {
@@ -144,7 +155,8 @@ const SEEDED_CREATOR: CreatorProfile = {
   username: 'aanya',
   avatarUrl: null,
   websitePublished: true,
-  websiteTheme: 'minimal',
+  websiteColor: 'purple',
+  websiteFont: 'Geist',
 };
 
 const INITIAL_AUTH_STATE: AuthState = {
@@ -413,18 +425,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [isUsernameAvailable],
   );
 
-  const completeWebsiteSetup = useCallback((theme?: CreatorProfile['websiteTheme']): ActionResult => {
-    setAuth((prev) => ({
-      ...prev,
-      onboardingComplete: true,
-      creator: {
-        ...prev.creator,
-        websitePublished: true,
-        websiteTheme: theme ?? prev.creator.websiteTheme,
-      },
-    }));
-    return { ok: true, redirectTo: ROUTES.bookings };
-  }, []);
+  const setWebsiteCustomization = useCallback(
+    (customization: { color?: WebsiteColorTheme; font?: WebsiteFontTheme }) => {
+      setAuth((prev) => ({
+        ...prev,
+        creator: {
+          ...prev.creator,
+          websiteColor: customization.color ?? prev.creator.websiteColor,
+          websiteFont: customization.font ?? prev.creator.websiteFont,
+        },
+      }));
+    },
+    [],
+  );
+
+  const completeWebsiteSetup = useCallback(
+    (customization?: { color?: WebsiteColorTheme; font?: WebsiteFontTheme }): ActionResult => {
+      setAuth((prev) => ({
+        ...prev,
+        onboardingComplete: true,
+        creator: {
+          ...prev.creator,
+          websitePublished: true,
+          websiteColor: customization?.color ?? prev.creator.websiteColor,
+          websiteFont: customization?.font ?? prev.creator.websiteFont,
+        },
+      }));
+      return { ok: true, redirectTo: ROUTES.bookings };
+    },
+    [],
+  );
 
   const logout = useCallback(() => {
     setPendingAuth(null);
@@ -487,6 +517,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       verifyOtp,
       loginWithSocial,
       completeProfile,
+      setWebsiteCustomization,
       completeWebsiteSetup,
       logout,
       setHasConfiguredAvailability,
@@ -513,6 +544,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       verifyOtp,
       loginWithSocial,
       completeProfile,
+      setWebsiteCustomization,
       completeWebsiteSetup,
       logout,
       setHasConfiguredAvailability,
