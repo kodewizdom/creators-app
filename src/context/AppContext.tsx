@@ -102,15 +102,32 @@ export interface CallRequest {
   status: BookingStatus;
 }
 
+export interface UnavailableRange {
+  id: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  note: string;
+}
+
+export interface BookingRules {
+  breakMinutes: number;
+  noticeHours: number;
+  maxDaysAhead: number;
+}
+
 export interface BookingsState {
   hasConfiguredAvailability: boolean;
   bookingsSetupComplete: boolean;
   bookings: CallRequest[];
   availability: DayAvailability[];
   unavailableDates: string[];
+  unavailableRanges: UnavailableRange[];
+  timezone: string;
+  bookingRules: BookingRules;
   pricePerSession: number;
   sessionDurationMinutes: number;
   hasUnsavedChanges: boolean;
+  isDirty: boolean;
 }
 
 export interface ActionResult {
@@ -158,8 +175,15 @@ interface AppContextValue {
   setAvailability: (availability: DayAvailability[]) => void;
   addUnavailableDate: (dateIso: string) => void;
   removeUnavailableDate: (dateIso: string) => void;
+  addUnavailableRange: (range: Omit<UnavailableRange, 'id'>) => void;
+  removeUnavailableRange: (rangeId: string) => void;
+  replaceUnavailableRanges: (ranges: UnavailableRange[]) => void;
+  setTimezone: (timezone: string) => void;
+  setBookingRules: (rules: BookingRules) => void;
   setPricePerSession: (price: number) => void;
+  setSessionDurationMinutes: (minutes: number) => void;
   setHasUnsavedChanges: (dirty: boolean) => void;
+  saveAvailabilitySettings: () => void;
 }
 
 export const SEED_EXISTING_USER: StoredUser = {
@@ -197,14 +221,62 @@ const INITIAL_AUTH_STATE: AuthState = {
 };
 
 const DEFAULT_AVAILABILITY: DayAvailability[] = [
-  { day: 'Monday', enabled: true, slots: [{ id: 'mon-1', start: '10:00', end: '13:00' }] },
-  { day: 'Tuesday', enabled: true, slots: [{ id: 'tue-1', start: '10:00', end: '13:00' }] },
-  { day: 'Wednesday', enabled: true, slots: [{ id: 'wed-1', start: '14:00', end: '17:00' }] },
-  { day: 'Thursday', enabled: true, slots: [{ id: 'thu-1', start: '14:00', end: '17:00' }] },
-  { day: 'Friday', enabled: true, slots: [{ id: 'fri-1', start: '10:00', end: '12:00' }] },
-  { day: 'Saturday', enabled: false, slots: [] },
+  {
+    day: 'Monday',
+    enabled: true,
+    slots: [
+      { id: 'mon-1', start: '10:00', end: '13:00' },
+      { id: 'mon-2', start: '15:00', end: '18:00' },
+    ],
+  },
+  {
+    day: 'Tuesday',
+    enabled: true,
+    slots: [
+      { id: 'tue-1', start: '10:00', end: '13:00' },
+      { id: 'tue-2', start: '14:00', end: '18:00' },
+    ],
+  },
+  {
+    day: 'Wednesday',
+    enabled: true,
+    slots: [{ id: 'wed-1', start: '10:00', end: '18:00' }],
+  },
+  {
+    day: 'Thursday',
+    enabled: true,
+    slots: [
+      { id: 'thu-1', start: '11:00', end: '13:00' },
+      { id: 'thu-2', start: '14:00', end: '18:00' },
+    ],
+  },
+  {
+    day: 'Friday',
+    enabled: true,
+    slots: [{ id: 'fri-1', start: '10:00', end: '16:00' }],
+  },
+  {
+    day: 'Saturday',
+    enabled: true,
+    slots: [{ id: 'sat-1', start: '11:00', end: '14:00' }],
+  },
   { day: 'Sunday', enabled: false, slots: [] },
 ];
+
+const INITIAL_UNAVAILABLE_RANGES: UnavailableRange[] = [
+  {
+    id: 'unavail-oct-15',
+    startDate: '2026-10-15',
+    endDate: '2026-10-18',
+    note: 'Travelling',
+  },
+];
+
+export const RECOMMENDED_BOOKING_RULES: BookingRules = {
+  breakMinutes: 15,
+  noticeHours: 24,
+  maxDaysAhead: 30,
+};
 
 const INITIAL_BOOKINGS: CallRequest[] = [
   {
@@ -234,10 +306,14 @@ const INITIAL_BOOKINGS_STATE: BookingsState = {
   bookingsSetupComplete: false,
   bookings: INITIAL_BOOKINGS,
   availability: DEFAULT_AVAILABILITY,
-  unavailableDates: [],
+  unavailableDates: ['2026-10-15', '2026-10-16', '2026-10-17', '2026-10-18'],
+  unavailableRanges: INITIAL_UNAVAILABLE_RANGES,
+  timezone: 'Asia/Kolkata (IST)',
+  bookingRules: RECOMMENDED_BOOKING_RULES,
   pricePerSession: 1499,
   sessionDurationMinutes: 30,
   hasUnsavedChanges: false,
+  isDirty: false,
 };
 
 function normalizeEmail(value: string): string {
@@ -911,7 +987,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setAvailability = useCallback((availability: DayAvailability[]) => {
-    setBookingsState((prev) => ({ ...prev, availability }));
+    setBookingsState((prev) => ({
+      ...prev,
+      availability,
+      hasUnsavedChanges: true,
+      isDirty: true,
+    }));
   }, []);
 
   const addUnavailableDate = useCallback((dateIso: string) => {
@@ -920,6 +1001,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       unavailableDates: prev.unavailableDates.includes(dateIso)
         ? prev.unavailableDates
         : [...prev.unavailableDates, dateIso],
+      hasUnsavedChanges: true,
+      isDirty: true,
     }));
   }, []);
 
@@ -927,16 +1010,153 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setBookingsState((prev) => ({
       ...prev,
       unavailableDates: prev.unavailableDates.filter((d) => d !== dateIso),
+      hasUnsavedChanges: true,
+      isDirty: true,
+    }));
+  }, []);
+
+  const addUnavailableRange = useCallback((range: Omit<UnavailableRange, 'id'>) => {
+    const id = `unavail-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const datesToAdd: string[] = [];
+    const cursor = new Date(`${range.startDate}T00:00:00`);
+    const end = new Date(`${range.endDate}T00:00:00`);
+    while (cursor <= end) {
+      const y = cursor.getFullYear();
+      const m = String(cursor.getMonth() + 1).padStart(2, '0');
+      const d = String(cursor.getDate()).padStart(2, '0');
+      datesToAdd.push(`${y}-${m}-${d}`);
+      cursor.setDate(cursor.getDate() + 1);
+    }
+
+    setBookingsState((prev) => ({
+      ...prev,
+      unavailableRanges: [...prev.unavailableRanges, { ...range, id }],
+      unavailableDates: Array.from(new Set([...prev.unavailableDates, ...datesToAdd])),
+      hasUnsavedChanges: true,
+      isDirty: true,
+    }));
+  }, []);
+
+  const removeUnavailableRange = useCallback((rangeId: string) => {
+    setBookingsState((prev) => {
+      const remainingRanges = prev.unavailableRanges.filter((r) => r.id !== rangeId);
+      const rebuiltDates = new Set<string>();
+      for (const r of remainingRanges) {
+        const cursor = new Date(`${r.startDate}T00:00:00`);
+        const end = new Date(`${r.endDate}T00:00:00`);
+        while (cursor <= end) {
+          const y = cursor.getFullYear();
+          const m = String(cursor.getMonth() + 1).padStart(2, '0');
+          const d = String(cursor.getDate()).padStart(2, '0');
+          rebuiltDates.add(`${y}-${m}-${d}`);
+          cursor.setDate(cursor.getDate() + 1);
+        }
+      }
+      return {
+        ...prev,
+        unavailableRanges: remainingRanges,
+        unavailableDates: Array.from(rebuiltDates),
+        hasUnsavedChanges: true,
+        isDirty: true,
+      };
+    });
+  }, []);
+
+  const replaceUnavailableRanges = useCallback((ranges: UnavailableRange[]) => {
+    const rebuiltDates = new Set<string>();
+    for (const r of ranges) {
+      const cursor = new Date(`${r.startDate}T00:00:00`);
+      const end = new Date(`${r.endDate}T00:00:00`);
+      while (cursor <= end) {
+        const y = cursor.getFullYear();
+        const m = String(cursor.getMonth() + 1).padStart(2, '0');
+        const d = String(cursor.getDate()).padStart(2, '0');
+        rebuiltDates.add(`${y}-${m}-${d}`);
+        cursor.setDate(cursor.getDate() + 1);
+      }
+    }
+    setBookingsState((prev) => ({
+      ...prev,
+      unavailableRanges: ranges,
+      unavailableDates: Array.from(rebuiltDates),
+    }));
+  }, []);
+
+  const setTimezone = useCallback((timezone: string) => {
+    setBookingsState((prev) => ({
+      ...prev,
+      timezone,
+      hasUnsavedChanges: true,
+      isDirty: true,
+    }));
+  }, []);
+
+  const setBookingRules = useCallback((bookingRules: BookingRules) => {
+    setBookingsState((prev) => ({
+      ...prev,
+      bookingRules,
+      hasUnsavedChanges: true,
+      isDirty: true,
     }));
   }, []);
 
   const setPricePerSession = useCallback((price: number) => {
-    setBookingsState((prev) => ({ ...prev, pricePerSession: price }));
+    setBookingsState((prev) => ({
+      ...prev,
+      pricePerSession: price,
+      hasUnsavedChanges: true,
+      isDirty: true,
+    }));
+  }, []);
+
+  const setSessionDurationMinutes = useCallback((sessionDurationMinutes: number) => {
+    setBookingsState((prev) => ({
+      ...prev,
+      sessionDurationMinutes,
+      hasUnsavedChanges: true,
+      isDirty: true,
+    }));
   }, []);
 
   const setHasUnsavedChanges = useCallback((dirty: boolean) => {
-    setBookingsState((prev) => ({ ...prev, hasUnsavedChanges: dirty }));
+    setBookingsState((prev) => ({
+      ...prev,
+      hasUnsavedChanges: dirty,
+      isDirty: dirty,
+    }));
   }, []);
+
+  const saveAvailabilitySettings = useCallback(() => {
+    setBookingsState((prev) => ({
+      ...prev,
+      hasConfiguredAvailability: true,
+      bookingsSetupComplete: true,
+      hasUnsavedChanges: false,
+      isDirty: false,
+    }));
+
+    if (activeUser && auth.isAuthenticated) {
+      const updatedUser: StoredUser = {
+        ...activeUser,
+        bookingsSetupComplete: true,
+      };
+
+      const nextUsers = users.some((u) => matchesSessionUser(u, activeUser))
+        ? users.map((u) => (matchesSessionUser(u, activeUser) ? updatedUser : u))
+        : [...users, updatedUser];
+
+      saveUsersToStorage(nextUsers);
+      setUsers(nextUsers);
+
+      const session = buildSessionPayload(
+        updatedUser,
+        auth.authMethod ?? 'email',
+        auth.identifier || updatedUser.email || updatedUser.phone,
+      );
+      saveSessionToStorage(session);
+      setActiveUser(updatedUser);
+    }
+  }, [activeUser, auth, users]);
 
   const value = useMemo<AppContextValue>(
     () => ({
@@ -965,8 +1185,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAvailability,
       addUnavailableDate,
       removeUnavailableDate,
+      addUnavailableRange,
+      removeUnavailableRange,
+      replaceUnavailableRanges,
+      setTimezone,
+      setBookingRules,
       setPricePerSession,
+      setSessionDurationMinutes,
       setHasUnsavedChanges,
+      saveAvailabilitySettings,
     }),
     [
       auth,
@@ -993,8 +1220,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAvailability,
       addUnavailableDate,
       removeUnavailableDate,
+      addUnavailableRange,
+      removeUnavailableRange,
+      replaceUnavailableRanges,
+      setTimezone,
+      setBookingRules,
       setPricePerSession,
+      setSessionDurationMinutes,
       setHasUnsavedChanges,
+      saveAvailabilitySettings,
     ],
   );
 

@@ -1,16 +1,77 @@
-import { ArrowLeft, Calendar, Check, Clock } from '@phosphor-icons/react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import {
+  ArrowLeft,
+  Calendar,
+  CaretDown,
+  Check,
+  CurrencyCircleDollar,
+  Globe,
+  Plus,
+  ShieldCheck,
+  X,
+} from '@phosphor-icons/react';
+import { useNavigate } from 'react-router-dom';
+import { AddTimeSlotPopover } from '../components/availability/AddTimeSlotPopover';
+import { AddUnavailableDaysModal } from '../components/availability/AddUnavailableDaysModal';
+import { CopyHoursPopover } from '../components/availability/CopyHoursPopover';
+import {
+  findDefaultEndForStart,
+  formatRangeBadge,
+  formatTime12h,
+  TIME_OPTIONS,
+  timeToMinutes,
+} from '../components/availability/timeUtils';
 import { DashboardLayout } from '../components/dashboard/DashboardLayout';
-import { ROUTES, useApp } from '../context/AppContext';
+import { RECOMMENDED_BOOKING_RULES, ROUTES, useApp, type TimeSlot } from '../context/AppContext';
+
+type InnerTab = 'availability' | 'pricing';
+
+const TIMEZONE_OPTIONS = [
+  'Asia/Kolkata (IST)',
+  'America/New_York (EST)',
+  'America/Los_Angeles (PST)',
+  'Europe/London (GMT)',
+  'Asia/Singapore (SGT)',
+] as const;
+
+const BREAK_OPTIONS = [0, 10, 15, 30] as const;
+const NOTICE_OPTIONS = [2, 12, 24, 48] as const;
+const WINDOW_OPTIONS = [14, 30, 60, 90] as const;
+const DURATION_OPTIONS = [15, 30, 45, 60] as const;
 
 export function AvailabilityPage() {
   const navigate = useNavigate();
   const {
     bookingsState,
     setAvailability,
+    addUnavailableRange,
+    removeUnavailableRange,
+    replaceUnavailableRanges,
+    setTimezone,
+    setBookingRules,
     setPricePerSession,
-    setBookingsSetupComplete,
+    setSessionDurationMinutes,
+    setHasUnsavedChanges,
+    saveAvailabilitySettings,
   } = useApp();
+
+  const [baselineSnapshot, setBaselineSnapshot] = useState(() => ({
+    availability: bookingsState.availability,
+    unavailableRanges: bookingsState.unavailableRanges,
+    timezone: bookingsState.timezone,
+    bookingRules: bookingsState.bookingRules,
+    pricePerSession: bookingsState.pricePerSession,
+    sessionDurationMinutes: bookingsState.sessionDurationMinutes,
+  }));
+
+  const [innerTab, setInnerTab] = useState<InnerTab>('availability');
+  const [addMenuDay, setAddMenuDay] = useState<string | null>(null);
+  const [copyMenuDay, setCopyMenuDay] = useState<string | null>(null);
+  const [unavailableModalOpen, setUnavailableModalOpen] = useState(false);
+  const [unsavedPromptOpen, setUnsavedPromptOpen] = useState(false);
+  const [savedToast, setSavedToast] = useState(false);
+
+  const isDirty = bookingsState.isDirty;
 
   const toggleDay = (dayName: string) => {
     const next = bookingsState.availability.map((item) => {
@@ -21,139 +82,823 @@ export function AvailabilityPage() {
         enabled,
         slots:
           enabled && item.slots.length === 0
-            ? [{ id: `${dayName.toLowerCase()}-1`, start: '10:00', end: '13:00' }]
+            ? [{ id: `${dayName.toLowerCase()}-${Date.now()}`, start: '10:00', end: '14:00' }]
             : item.slots,
       };
     });
     setAvailability(next);
   };
 
+  const handleUpdateSlot = (
+    dayName: string,
+    slotId: string,
+    field: 'start' | 'end',
+    value: string,
+  ) => {
+    const next = bookingsState.availability.map((item) => {
+      if (item.day !== dayName) return item;
+      const nextSlots = item.slots.map((slot) => {
+        if (slot.id !== slotId) return slot;
+        if (field === 'start') {
+          const nextEnd =
+            timeToMinutes(value) >= timeToMinutes(slot.end)
+              ? TIME_OPTIONS.find((t) => timeToMinutes(t) > timeToMinutes(value)) ?? '23:00'
+              : slot.end;
+          return { ...slot, start: value, end: nextEnd };
+        }
+        return { ...slot, end: value };
+      });
+      return { ...item, slots: nextSlots };
+    });
+    setAvailability(next);
+  };
+
+  const handleAddSlotFromPopover = (dayName: string, startHhmm: string) => {
+    const targetDay = bookingsState.availability.find((d) => d.day === dayName);
+    if (!targetDay) return;
+    const endHhmm = findDefaultEndForStart(startHhmm, targetDay.slots);
+    const newSlot: TimeSlot = {
+      id: `${dayName.toLowerCase()}-${Date.now()}`,
+      start: startHhmm,
+      end: endHhmm,
+    };
+
+    const next = bookingsState.availability.map((item) => {
+      if (item.day !== dayName) return item;
+      const sorted = [...item.slots, newSlot].sort(
+        (a, b) => timeToMinutes(a.start) - timeToMinutes(b.start),
+      );
+      return { ...item, enabled: true, slots: sorted };
+    });
+    setAvailability(next);
+    setAddMenuDay(null);
+  };
+
+  const handleRemoveSlot = (dayName: string, slotId: string) => {
+    const next = bookingsState.availability.map((item) => {
+      if (item.day !== dayName) return item;
+      const remaining = item.slots.filter((s) => s.id !== slotId);
+      return {
+        ...item,
+        enabled: remaining.length > 0,
+        slots: remaining,
+      };
+    });
+    setAvailability(next);
+  };
+
+  const handleCopyHoursApply = (sourceDayName: string, targetDays: string[]) => {
+    const source = bookingsState.availability.find((d) => d.day === sourceDayName);
+    if (!source) return;
+
+    const next = bookingsState.availability.map((item) => {
+      if (!targetDays.includes(item.day)) return item;
+      const clonedSlots: TimeSlot[] = source.slots.map((s, idx) => ({
+        id: `${item.day.toLowerCase()}-copy-${Date.now()}-${idx}`,
+        start: s.start,
+        end: s.end,
+      }));
+      return {
+        ...item,
+        enabled: true,
+        slots: clonedSlots,
+      };
+    });
+    setAvailability(next);
+    setCopyMenuDay(null);
+  };
+
   const handleSave = () => {
-    setBookingsSetupComplete(true);
+    saveAvailabilitySettings();
+    setBaselineSnapshot({
+      availability: bookingsState.availability,
+      unavailableRanges: bookingsState.unavailableRanges,
+      timezone: bookingsState.timezone,
+      bookingRules: bookingsState.bookingRules,
+      pricePerSession: bookingsState.pricePerSession,
+      sessionDurationMinutes: bookingsState.sessionDurationMinutes,
+    });
+    setSavedToast(true);
+    window.setTimeout(() => setSavedToast(false), 4000);
+  };
+
+  const handleDiscardAndLeave = () => {
+    setAvailability(baselineSnapshot.availability);
+    replaceUnavailableRanges(baselineSnapshot.unavailableRanges);
+    setTimezone(baselineSnapshot.timezone);
+    setBookingRules(baselineSnapshot.bookingRules);
+    setPricePerSession(baselineSnapshot.pricePerSession);
+    setSessionDurationMinutes(baselineSnapshot.sessionDurationMinutes);
+    setHasUnsavedChanges(false);
+    setUnsavedPromptOpen(false);
     navigate(ROUTES.bookings);
   };
+
+  const handleBackClick = () => {
+    if (isDirty) {
+      setUnsavedPromptOpen(true);
+      return;
+    }
+    navigate(ROUTES.bookings);
+  };
+
+  const saveDisabled = !isDirty && bookingsState.bookingsSetupComplete;
 
   return (
     <DashboardLayout
       title="Availability & pricing"
-      subtitle="Set when people can book you and what each 1:1 call costs."
+      subtitle="Set when people can book you, and what your calls cost."
       activeNav="bookings"
       headerRight={
-        <button
-          type="button"
-          onClick={handleSave}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] bg-[#18171D] px-4 py-2 font-geist text-[12.5px] font-semibold text-white transition-colors hover:bg-[#2a2832] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D]"
-        >
-          <Check size={14} weight="bold" aria-hidden="true" />
-          <span>Save availability</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Timezone Pill Select (#1:4569) */}
+          <div className="relative inline-flex items-center rounded-[10px] border border-[#E6E3DE] bg-white px-3 py-2 text-[#353241]">
+            <Globe size={14} className="mr-1.5 shrink-0 text-[#5F5F69]" aria-hidden="true" />
+            <select
+              aria-label="Timezone"
+              value={bookingsState.timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+              className="cursor-pointer appearance-none bg-transparent pr-5 font-geist text-[13px] font-medium text-[#353241] focus:outline-none"
+            >
+              {TIMEZONE_OPTIONS.map((tz) => (
+                <option key={tz} value={tz}>
+                  {tz}
+                </option>
+              ))}
+            </select>
+            <CaretDown
+              size={12}
+              className="pointer-events-none absolute right-2.5 text-[#5F5F69]"
+              aria-hidden="true"
+            />
+          </div>
+
+          {/* Primary Save CTA (#1:4573) */}
+          <button
+            type="button"
+            disabled={saveDisabled}
+            onClick={handleSave}
+            className={`inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 font-geist text-[13px] leading-none font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D] ${
+              saveDisabled
+                ? 'cursor-not-allowed bg-[#F3F2F0] text-[#A09FA8]'
+                : 'cursor-pointer bg-[#18171D] text-white hover:bg-[#2a2832]'
+            }`}
+          >
+            <span>Save availability</span>
+          </button>
+        </div>
       }
     >
       <div className="flex flex-col gap-4">
-        <Link
-          to={ROUTES.bookings}
-          className="inline-flex w-fit items-center gap-1.5 font-geist text-[13px] font-medium text-[#5F5F69] transition-colors hover:text-[#18171D]"
-        >
-          <ArrowLeft size={14} aria-hidden="true" />
-          <span>Back to Bookings</span>
-        </Link>
+        {/* Top Row: Back Link + Inner Tabs + Saved Toast */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-4">
+            <button
+              type="button"
+              onClick={handleBackClick}
+              className="inline-flex cursor-pointer items-center gap-1.5 font-geist text-[13px] font-medium text-[#5F5F69] transition-colors hover:text-[#18171D]"
+            >
+              <ArrowLeft size={14} aria-hidden="true" />
+              <span>Bookings</span>
+            </button>
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
-          {/* Weekly Hours Card */}
-          <section className="overflow-hidden rounded-[16px] border border-[#E2E0E6] bg-white">
-            <div className="border-b border-[#E2E0E6] px-5 py-4">
-              <h2 className="font-geist text-[16px] font-semibold text-[#18171D]">Weekly hours</h2>
-              <p className="mt-0.5 font-geist text-[12.5px] text-[#5F5F69]">
-                Toggle the days you&apos;re open for 1:1 calls.
-              </p>
+            {/* Inner Tabs (#1:6031) */}
+            <div
+              role="tablist"
+              aria-label="Availability and pricing sections"
+              className="inline-flex items-center gap-1 rounded-[12px] border border-[#E6E3DE] bg-white p-1"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={innerTab === 'availability'}
+                onClick={() => setInnerTab('availability')}
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] px-[16px] py-[8px] font-geist text-[13px] leading-none transition-colors ${
+                  innerTab === 'availability'
+                    ? 'bg-[#18171D] font-semibold text-white'
+                    : 'font-medium text-[#5F5F69] hover:text-[#18171D]'
+                }`}
+              >
+                <Calendar size={15} aria-hidden="true" />
+                <span>Availability</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={innerTab === 'pricing'}
+                onClick={() => setInnerTab('pricing')}
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] px-[16px] py-[8px] font-geist text-[13px] leading-none transition-colors ${
+                  innerTab === 'pricing'
+                    ? 'bg-[#18171D] font-semibold text-white'
+                    : 'font-medium text-[#5F5F69] hover:text-[#18171D]'
+                }`}
+              >
+                <CurrencyCircleDollar size={15} aria-hidden="true" />
+                <span>Pricing</span>
+              </button>
             </div>
+          </div>
 
-            <div className="divide-y divide-[#F0EEEB]">
-              {bookingsState.availability.map((dayItem) => (
-                <div
-                  key={dayItem.day}
-                  className="flex items-center justify-between gap-4 px-5 py-3"
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleDay(dayItem.day)}
-                    aria-pressed={dayItem.enabled}
-                    className="flex cursor-pointer items-center gap-3 text-left"
-                  >
-                    <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-[5px] border transition-colors ${
-                        dayItem.enabled
-                          ? 'border-[#18171D] bg-[#18171D] text-white'
-                          : 'border-[#E2E0E6] bg-white text-transparent'
-                      }`}
-                    >
-                      <Check size={12} weight="bold" aria-hidden="true" />
-                    </span>
-                    <span className="font-geist text-[14px] font-medium text-[#18171D]">
-                      {dayItem.day}
-                    </span>
-                  </button>
+          {isDirty ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF4E5] px-2.5 py-1 font-geist text-[11.5px] font-medium text-[#B06810]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#B06810]" aria-hidden="true" />
+              Unsaved changes
+            </span>
+          ) : savedToast ? (
+            <div
+              role="status"
+              className="inline-flex items-center gap-2 rounded-full border border-[#C6EDE5] bg-[#F2FBF8] px-3 py-1 font-geist text-[12px] font-medium text-[#1D6B52]"
+            >
+              <Check size={13} weight="bold" aria-hidden="true" />
+              <span>Changes saved</span>
+              <button
+                type="button"
+                onClick={() => navigate(ROUTES.bookings)}
+                className="ml-1 cursor-pointer underline underline-offset-2 hover:text-[#18171D]"
+              >
+                View Bookings
+              </button>
+            </div>
+          ) : null}
+        </div>
 
-                  {dayItem.enabled && dayItem.slots[0] ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#E2E0E6] bg-[#FAFAF8] px-3 py-1 font-geist text-[12.5px] text-[#353241]">
-                      <Clock size={13} aria-hidden="true" />
-                      {dayItem.slots[0].start} – {dayItem.slots[0].end}
-                    </span>
-                  ) : (
-                    <span className="font-geist text-[12.5px] text-[#6C6C77]">Unavailable</span>
-                  )}
+        {innerTab === 'availability' ? (
+          /* Two-Column Body (#1:4575) */
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-6">
+            {/* Left Column: Weekly Hours Card (#1:4577) + Approval Note (#1:4668) */}
+            <div className="flex min-w-0 flex-col gap-4">
+              <section className="rounded-[14px] border border-[#E2E0E6] bg-white p-5 lg:p-6">
+                <h2 className="font-geist text-[16px] leading-[1.3] font-semibold text-[#18171D]">
+                  Weekly hours
+                </h2>
+                <p className="mt-1 font-geist text-[13px] leading-[18px] text-[#5F5F69]">
+                  Set when you&rsquo;re free. Fans and brands book from these hours — you approve
+                  every request. Brand calls follow your AI agent&rsquo;s hours while it&rsquo;s
+                  on.
+                </p>
+
+                <div className="mt-4 divide-y divide-[#E2E0E6]">
+                  {bookingsState.availability.map((dayItem, dayIndex) => {
+                    const isCopyOpen = copyMenuDay === dayItem.day;
+                    const isAddOpen = addMenuDay === dayItem.day;
+                    const openPopoverAbove = dayIndex >= 4;
+
+                    return (
+                      <div
+                        key={dayItem.day}
+                        className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3 sm:flex-nowrap lg:gap-x-4"
+                      >
+                        {/* Day Checkbox + Name */}
+                        <button
+                          type="button"
+                          onClick={() => toggleDay(dayItem.day)}
+                          aria-pressed={dayItem.enabled}
+                          className="flex shrink-0 cursor-pointer items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D]"
+                        >
+                          <span
+                            className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
+                              dayItem.enabled
+                                ? 'border-[#18171D] bg-[#18171D] text-white'
+                                : 'border-[#D8D5CF] border-[1.5px] bg-white text-transparent'
+                            }`}
+                          >
+                            <Check size={12} weight="bold" aria-hidden="true" />
+                          </span>
+                          <span
+                            className={`w-[84px] font-geist text-[13.5px] leading-none font-semibold ${
+                              dayItem.enabled ? 'text-[#18171D]' : 'font-normal text-[#8E8D99]'
+                            }`}
+                          >
+                            {dayItem.day}
+                          </span>
+                        </button>
+
+                        {/* Slots List + Inline Add (+) */}
+                        <div className="relative flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                          {dayItem.enabled ? (
+                            <>
+                              {dayItem.slots.map((slot) => (
+                                <div
+                                  key={slot.id}
+                                  className="inline-flex items-center gap-1 rounded-[8px] border border-[#D8D5CF] bg-white px-2.5 py-[5px] font-geist text-[13px] font-medium text-[#18171D]"
+                                >
+                                  <select
+                                    aria-label={`${dayItem.day} start time`}
+                                    value={slot.start}
+                                    onChange={(e) =>
+                                      handleUpdateSlot(
+                                        dayItem.day,
+                                        slot.id,
+                                        'start',
+                                        e.target.value,
+                                      )
+                                    }
+                                    className="cursor-pointer appearance-none bg-transparent pr-0.5 text-[12.5px] font-medium text-[#18171D] focus:outline-none"
+                                  >
+                                    {TIME_OPTIONS.slice(0, -1).map((t) => (
+                                      <option key={t} value={t}>
+                                        {formatTime12h(t)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <span className="text-[#8E8D99]" aria-hidden="true">
+                                    –
+                                  </span>
+                                  <select
+                                    aria-label={`${dayItem.day} end time`}
+                                    value={slot.end}
+                                    onChange={(e) =>
+                                      handleUpdateSlot(
+                                        dayItem.day,
+                                        slot.id,
+                                        'end',
+                                        e.target.value,
+                                      )
+                                    }
+                                    className="cursor-pointer appearance-none bg-transparent pl-0.5 text-[12.5px] font-medium text-[#18171D] focus:outline-none"
+                                  >
+                                    {TIME_OPTIONS.filter(
+                                      (t) => timeToMinutes(t) > timeToMinutes(slot.start),
+                                    ).map((t) => (
+                                      <option key={t} value={t}>
+                                        {formatTime12h(t)}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveSlot(dayItem.day, slot.id)}
+                                    aria-label={`Remove ${dayItem.day} slot`}
+                                    className="ml-0.5 inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded text-[#8E8D99] transition-colors hover:bg-[#F5F6F9] hover:text-[#18171D]"
+                                  >
+                                    <X size={11} weight="bold" aria-hidden="true" />
+                                  </button>
+                                </div>
+                              ))}
+
+                              {/* + Add Hours Button (C25 #1:4119) */}
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  aria-label={`Add hours for ${dayItem.day}`}
+                                  aria-expanded={isAddOpen}
+                                  onClick={() => {
+                                    setCopyMenuDay(null);
+                                    setAddMenuDay((prev) =>
+                                      prev === dayItem.day ? null : dayItem.day,
+                                    );
+                                  }}
+                                  className={`flex h-[30px] w-[30px] cursor-pointer items-center justify-center rounded-[8px] border transition-colors ${
+                                    isAddOpen
+                                      ? 'border-[#18171D] bg-[#F5F6F9] text-[#18171D]'
+                                      : 'border-[#E2E0E6] bg-white text-[#353241] hover:border-[#C9C6D0]'
+                                  }`}
+                                >
+                                  <Plus size={14} weight="bold" aria-hidden="true" />
+                                </button>
+
+                                {isAddOpen ? (
+                                  <AddTimeSlotPopover
+                                    dayName={dayItem.day}
+                                    existingSlots={dayItem.slots}
+                                    openAbove={openPopoverAbove}
+                                    onSelectStartTime={(time) =>
+                                      handleAddSlotFromPopover(dayItem.day, time)
+                                    }
+                                    onClose={() => setAddMenuDay(null)}
+                                  />
+                                ) : null}
+                              </div>
+                            </>
+                          ) : (
+                            <span className="font-geist text-[13px] font-normal text-[#8E8D99]">
+                              Unavailable
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Copy Hours Action (C26 #1:3872 / C26b #1:4723) */}
+                        <div className="relative ml-auto shrink-0">
+                          {dayItem.enabled ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAddMenuDay(null);
+                                  setCopyMenuDay((prev) =>
+                                    prev === dayItem.day ? null : dayItem.day,
+                                  );
+                                }}
+                                aria-expanded={isCopyOpen}
+                                className={`cursor-pointer rounded px-1.5 py-1 font-geist text-[12px] font-medium transition-colors ${
+                                  isCopyOpen
+                                    ? 'bg-[#F5F6F9] text-[#18171D]'
+                                    : 'text-[#8E8D99] hover:text-[#18171D]'
+                                }`}
+                              >
+                                Copy
+                              </button>
+
+                              {isCopyOpen ? (
+                                <CopyHoursPopover
+                                  sourceDay={dayItem}
+                                  allDays={bookingsState.availability}
+                                  openAbove={openPopoverAbove}
+                                  onApply={(targets) => handleCopyHoursApply(dayItem.day, targets)}
+                                  onClose={() => setCopyMenuDay(null)}
+                                />
+                              ) : null}
+                            </>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
-          </section>
 
-          {/* Session Pricing Card */}
-          <section className="flex flex-col justify-between gap-5 rounded-[16px] border border-[#E2E0E6] bg-white p-5">
-            <div className="flex flex-col gap-4">
+                {/* Approval Note Banner (#1:4668) */}
+                <div className="mt-4 flex items-start gap-2.5 rounded-[10px] bg-[#F5F6F9] px-3.5 py-3">
+                  <ShieldCheck
+                    size={16}
+                    weight="regular"
+                    className="mt-0.5 shrink-0 text-[#353241]"
+                    aria-hidden="true"
+                  />
+                  <p className="font-geist text-[12px] leading-[18px] text-[#353241]">
+                    Changes to your hours only apply to new bookings — calls already booked
+                    won&rsquo;t change. Every request needs your approval, and unanswered requests
+                    expire after 48h or 2h before the call.
+                  </p>
+                </div>
+              </section>
+            </div>
+
+            {/* Right Column (#1:4671) */}
+            <div className="flex min-w-0 flex-col gap-4">
+              {/* Card: Unavailable days (#1:4672) */}
+              <section className="flex flex-col gap-3 rounded-[14px] border border-[#E2E0E6] bg-white p-5">
+                <div>
+                  <h2 className="font-geist text-[15px] leading-[1.3] font-semibold text-[#18171D]">
+                    Unavailable days
+                  </h2>
+                  <p className="mt-1 font-geist text-[12.5px] leading-[18px] text-[#5F5F69]">
+                    No one can book you on these days. If your AI agent is on, it still takes brand
+                    calls.
+                  </p>
+                </div>
+
+                {bookingsState.unavailableRanges.length > 0 ? (
+                  <div className="flex flex-col gap-2">
+                    {bookingsState.unavailableRanges.map((range) => {
+                      const badge = formatRangeBadge(range.startDate, range.endDate);
+                      return (
+                        <div
+                          key={range.id}
+                          className="flex items-center gap-3 rounded-[10px] bg-[#F5F6F9] px-3 py-2.5"
+                        >
+                          <div className="flex w-[44px] shrink-0 flex-col items-center">
+                            <span className="font-geist text-[10px] leading-[1.1] font-semibold text-[#8E8D99]">
+                              {badge.monthLabel}
+                            </span>
+                            <span className="font-geist text-[15px] leading-[1.2] font-semibold text-[#18171D]">
+                              {badge.dayLabel}
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate font-geist text-[13px] leading-[1.3] font-semibold text-[#18171D]">
+                              {range.note || 'Unavailable'}
+                            </p>
+                            <p className="font-geist text-[11.5px] leading-[1.3] text-[#5F5F69]">
+                              Unavailable all day
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeUnavailableRange(range.id)}
+                            aria-label={`Remove ${range.note || 'blocked'} dates`}
+                            className="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-[#8E8D99] transition-colors hover:bg-white hover:text-[#18171D]"
+                          >
+                            <X size={13} weight="bold" aria-hidden="true" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="rounded-[10px] bg-[#FAFAF8] px-3 py-2.5 font-geist text-[12px] text-[#6C6C77]">
+                    No blocked dates added yet.
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setUnavailableModalOpen(true)}
+                  className="w-full cursor-pointer rounded-[10px] border border-[#E2E0E6] bg-white px-3.5 py-2.5 font-geist text-[13px] leading-none font-semibold text-[#18171D] transition-colors hover:bg-[#FAFAF8]"
+                >
+                  Add unavailable days
+                </button>
+              </section>
+
+              {/* Card: Booking rules (#1:4685) */}
+              <section className="flex flex-col gap-3 rounded-[14px] border border-[#E2E0E6] bg-white p-5">
+                <div>
+                  <h2 className="font-geist text-[15px] leading-[1.3] font-semibold text-[#18171D]">
+                    Booking rules
+                  </h2>
+                  <p className="mt-1 font-geist text-[12.5px] leading-[18px] text-[#5F5F69]">
+                    Recommended settings — most creators keep these.
+                  </p>
+                </div>
+
+                <div className="flex flex-col gap-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="rule-break"
+                      className="font-geist text-[13px] font-medium text-[#353241]"
+                    >
+                      Break between calls
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="rule-break"
+                        value={bookingsState.bookingRules.breakMinutes}
+                        onChange={(e) =>
+                          setBookingRules({
+                            ...bookingsState.bookingRules,
+                            breakMinutes: Number(e.target.value),
+                          })
+                        }
+                        className="cursor-pointer appearance-none rounded-[8px] bg-[#F5F6F9] py-1.5 pr-7 pl-2.5 font-geist text-[13px] font-medium text-[#18171D] focus:outline-none"
+                      >
+                        {BREAK_OPTIONS.map((mins) => (
+                          <option key={mins} value={mins}>
+                            {mins === 0 ? 'None' : `${mins} min`}
+                          </option>
+                        ))}
+                      </select>
+                      <CaretDown
+                        size={11}
+                        className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[#5F5F69]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="rule-notice"
+                      className="font-geist text-[13px] font-medium text-[#353241]"
+                    >
+                      Notice before a booking
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="rule-notice"
+                        value={bookingsState.bookingRules.noticeHours}
+                        onChange={(e) =>
+                          setBookingRules({
+                            ...bookingsState.bookingRules,
+                            noticeHours: Number(e.target.value),
+                          })
+                        }
+                        className="cursor-pointer appearance-none rounded-[8px] bg-[#F5F6F9] py-1.5 pr-7 pl-2.5 font-geist text-[13px] font-medium text-[#18171D] focus:outline-none"
+                      >
+                        {NOTICE_OPTIONS.map((hrs) => (
+                          <option key={hrs} value={hrs}>
+                            {hrs} hours
+                          </option>
+                        ))}
+                      </select>
+                      <CaretDown
+                        size={11}
+                        className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[#5F5F69]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="rule-window"
+                      className="font-geist text-[13px] font-medium text-[#353241]"
+                    >
+                      Book up to
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="rule-window"
+                        value={bookingsState.bookingRules.maxDaysAhead}
+                        onChange={(e) =>
+                          setBookingRules({
+                            ...bookingsState.bookingRules,
+                            maxDaysAhead: Number(e.target.value),
+                          })
+                        }
+                        className="cursor-pointer appearance-none rounded-[8px] bg-[#F5F6F9] py-1.5 pr-7 pl-2.5 font-geist text-[13px] font-medium text-[#18171D] focus:outline-none"
+                      >
+                        {WINDOW_OPTIONS.map((days) => (
+                          <option key={days} value={days}>
+                            {days} days ahead
+                          </option>
+                        ))}
+                      </select>
+                      <CaretDown
+                        size={11}
+                        className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[#5F5F69]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setBookingRules(RECOMMENDED_BOOKING_RULES)}
+                  className="w-fit cursor-pointer font-geist text-[12px] font-medium text-[#353241] underline underline-offset-2 hover:text-[#18171D]"
+                >
+                  Reset to recommended
+                </button>
+              </section>
+
+              {/* Card: Barter collaborations (#1:4704) */}
+              <section className="flex flex-col gap-2.5 rounded-[14px] border border-[#E2E0E6] bg-white p-5">
+                <h2 className="font-geist text-[15px] leading-[1.3] font-semibold text-[#18171D]">
+                  Barter collaborations
+                </h2>
+                <p className="font-geist text-[12.5px] leading-[18px] text-[#5F5F69]">
+                  Whether brands can offer you a product-exchange deal instead of a paid one — based
+                  on your Instagram follower count.
+                </p>
+                <div className="flex items-center gap-2 pt-0.5">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#18171D]" aria-hidden="true" />
+                  <span className="font-geist text-[13px] font-semibold text-[#18171D]">
+                    Available to you — under 10,000 Instagram followers
+                  </span>
+                </div>
+                <p className="font-geist text-[12px] leading-[17px] text-[#5F5F69]">
+                  AI never takes a barter call, even if your AI agent is on. You&rsquo;ll handle
+                  those yourself.
+                </p>
+              </section>
+            </div>
+          </div>
+        ) : (
+          /* Pricing Tab Panel */
+          <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <section className="flex flex-col gap-5 rounded-[14px] border border-[#E2E0E6] bg-white p-5 lg:p-6">
               <div>
                 <h2 className="font-geist text-[16px] font-semibold text-[#18171D]">
-                  Call pricing
+                  1:1 Session Pricing
                 </h2>
-                <p className="mt-0.5 font-geist text-[12.5px] text-[#5F5F69]">
-                  Price per {bookingsState.sessionDurationMinutes}-minute 1:1 session.
+                <p className="mt-1 font-geist text-[13px] text-[#5F5F69]">
+                  Configure your standard call rate and duration for fans booking from your link.
                 </p>
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label
-                  htmlFor="session-price-input"
-                  className="font-geist text-[12.5px] font-medium text-[#353241]"
-                >
-                  Amount (INR)
-                </label>
-                <div className="flex items-center rounded-[10px] border border-[#E2E0E6] bg-white px-3.5 py-2.5">
-                  <span className="mr-1.5 font-geist text-[15px] font-medium text-[#5F5F69]">
-                    ₹
-                  </span>
-                  <input
-                    id="session-price-input"
-                    type="number"
-                    min={0}
-                    step={100}
-                    value={bookingsState.pricePerSession}
-                    onChange={(e) => setPricePerSession(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-full font-geist text-[15px] font-semibold text-[#18171D] focus:outline-none"
-                  />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="pricing-amount"
+                    className="font-geist text-[13px] font-medium text-[#353241]"
+                  >
+                    Session price (INR)
+                  </label>
+                  <div className="flex h-[44px] items-center rounded-[10px] border border-[#E2E0E6] bg-white px-3.5 focus-within:border-[#18171D]">
+                    <span className="mr-1.5 font-geist text-[15px] font-medium text-[#5F5F69]">
+                      ₹
+                    </span>
+                    <input
+                      id="pricing-amount"
+                      type="number"
+                      min={0}
+                      step={100}
+                      value={bookingsState.pricePerSession}
+                      onChange={(e) => setPricePerSession(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full font-geist text-[15px] font-semibold text-[#18171D] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="pricing-duration"
+                    className="font-geist text-[13px] font-medium text-[#353241]"
+                  >
+                    Call duration
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="pricing-duration"
+                      value={bookingsState.sessionDurationMinutes}
+                      onChange={(e) => setSessionDurationMinutes(Number(e.target.value))}
+                      className="h-[44px] w-full cursor-pointer appearance-none rounded-[10px] border border-[#E2E0E6] bg-white pr-8 pl-3.5 font-geist text-[14px] font-medium text-[#18171D] focus:border-[#18171D] focus:outline-none"
+                    >
+                      {DURATION_OPTIONS.map((mins) => (
+                        <option key={mins} value={mins}>
+                          {mins} minutes
+                        </option>
+                      ))}
+                    </select>
+                    <CaretDown
+                      size={13}
+                      className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[#5F5F69]"
+                      aria-hidden="true"
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <button
-              type="button"
-              onClick={handleSave}
-              className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-[#18171D] px-4 py-2.5 font-geist text-[13.5px] font-semibold text-white transition-colors hover:bg-[#2a2832]"
-            >
-              <Calendar size={15} aria-hidden="true" />
-              <span>Save availability &amp; Pricing</span>
-            </button>
-          </section>
-        </div>
+              <div className="rounded-[10px] bg-[#F5F6F9] px-4 py-3 font-geist text-[12.5px] text-[#353241]">
+                Fans pay{' '}
+                <strong className="font-semibold">
+                  ₹{bookingsState.pricePerSession.toLocaleString('en-IN')}
+                </strong>{' '}
+                for a{' '}
+                <strong className="font-semibold">
+                  {bookingsState.sessionDurationMinutes}-minute
+                </strong>{' '}
+                1:1 session when booking. You approve or decline every request before any charge
+                finalizes.
+              </div>
+            </section>
+
+            <section className="flex flex-col gap-3 rounded-[14px] border border-[#E2E0E6] bg-white p-5">
+              <h3 className="font-geist text-[15px] font-semibold text-[#18171D]">
+                Brand collab calls
+              </h3>
+              <p className="font-geist text-[12.5px] leading-[18px] text-[#5F5F69]">
+                Brands requesting partnership or sponsorship calls book a dedicated intro slot and
+                share campaign deliverables upfront.
+              </p>
+              <button
+                type="button"
+                onClick={handleSave}
+                className="mt-1 w-full cursor-pointer rounded-[10px] bg-[#18171D] px-4 py-2.5 font-geist text-[13px] font-semibold text-white transition-colors hover:bg-[#2a2832]"
+              >
+                Save pricing &amp; availability
+              </button>
+            </section>
+          </div>
+        )}
       </div>
+
+      {/* Add Unavailable Days Modal (C27 #1:5949) */}
+      {unavailableModalOpen ? (
+        <AddUnavailableDaysModal
+          existingRanges={bookingsState.unavailableRanges}
+          existingBlockedDates={bookingsState.unavailableDates}
+          onAddRange={addUnavailableRange}
+          onClose={() => setUnavailableModalOpen(false)}
+        />
+      ) : null}
+
+      {/* Unsaved Changes Confirmation Modal (C41 #1:5403) */}
+      {unsavedPromptOpen ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#18171D]/45 p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setUnsavedPromptOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="unsaved-modal-title"
+            className="flex max-h-[90vh] w-full max-w-[440px] flex-col gap-3.5 overflow-y-auto rounded-[18px] bg-white p-6 shadow-[0_8px_24px_rgba(0,0,0,0.2)]"
+          >
+            <h2
+              id="unsaved-modal-title"
+              className="font-geist text-[18px] font-semibold text-[#18171D]"
+            >
+              Save changes to availability?
+            </h2>
+            <p className="font-geist text-[14px] leading-[21px] text-[#5F5F69]">
+              You have unsaved changes to your weekly hours or pricing. Save them before leaving, or
+              discard them.
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={handleDiscardAndLeave}
+                className="cursor-pointer rounded-[10px] border border-[#E2E0E6] bg-white px-4 py-2 font-geist text-[13px] font-semibold text-[#18171D] hover:bg-[#F5F6F9]"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  saveAvailabilitySettings();
+                  setUnsavedPromptOpen(false);
+                  navigate(ROUTES.bookings);
+                }}
+                className="cursor-pointer rounded-[10px] bg-[#18171D] px-4 py-2 font-geist text-[13px] font-semibold text-white hover:bg-[#2a2832]"
+              >
+                Save &amp; leave
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </DashboardLayout>
   );
 }
