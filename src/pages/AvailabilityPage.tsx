@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Calendar,
@@ -39,6 +39,9 @@ const NOTICE_OPTIONS = [2, 12, 24, 48] as const;
 const WINDOW_OPTIONS = [14, 30, 60, 90] as const;
 const DURATION_OPTIONS = [15, 30, 45, 60] as const;
 
+const SAVE_DELAY_MS = 800;
+const TOAST_AUTO_DISMISS_MS = 4500;
+
 export function AvailabilityPage() {
   const navigate = useNavigate();
   const {
@@ -68,10 +71,98 @@ export function AvailabilityPage() {
   const [addMenuDay, setAddMenuDay] = useState<string | null>(null);
   const [copyMenuDay, setCopyMenuDay] = useState<string | null>(null);
   const [unavailableModalOpen, setUnavailableModalOpen] = useState(false);
-  const [unsavedPromptOpen, setUnsavedPromptOpen] = useState(false);
+
+  const [pendingLeaveAction, setPendingLeaveAction] = useState<(() => void) | null>(null);
+  const [pendingTab, setPendingTab] = useState<InnerTab | null>(null);
+
+  const [isSaving, setIsSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
 
+  const saveTimerRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
   const isDirty = bookingsState.isDirty;
+
+  useEffect(() => {
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || isSaving) return;
+      if (pendingLeaveAction) {
+        setPendingLeaveAction(null);
+      } else if (pendingTab) {
+        setPendingTab(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isSaving, pendingLeaveAction, pendingTab]);
+
+  const dismissSavedToast = () => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setSavedToast(false);
+  };
+
+  const restoreBaseline = () => {
+    setAvailability(baselineSnapshot.availability);
+    replaceUnavailableRanges(baselineSnapshot.unavailableRanges);
+    setTimezone(baselineSnapshot.timezone);
+    setBookingRules(baselineSnapshot.bookingRules);
+    setPricePerSession(baselineSnapshot.pricePerSession);
+    setSessionDurationMinutes(baselineSnapshot.sessionDurationMinutes);
+    setHasUnsavedChanges(false);
+  };
+
+  const executeSave = (options?: { onSaved?: () => void; showToast?: boolean }) => {
+    if (isSaving) return;
+    const showToast = options?.showToast ?? true;
+
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+
+    setSavedToast(false);
+    setIsSaving(true);
+
+    saveTimerRef.current = window.setTimeout(() => {
+      saveTimerRef.current = null;
+      saveAvailabilitySettings();
+      setBaselineSnapshot({
+        availability: bookingsState.availability,
+        unavailableRanges: bookingsState.unavailableRanges,
+        timezone: bookingsState.timezone,
+        bookingRules: bookingsState.bookingRules,
+        pricePerSession: bookingsState.pricePerSession,
+        sessionDurationMinutes: bookingsState.sessionDurationMinutes,
+      });
+      setIsSaving(false);
+      options?.onSaved?.();
+
+      if (showToast) {
+        setSavedToast(true);
+        toastTimerRef.current = window.setTimeout(() => {
+          toastTimerRef.current = null;
+          setSavedToast(false);
+        }, TOAST_AUTO_DISMISS_MS);
+      }
+    }, SAVE_DELAY_MS);
+  };
 
   const toggleDay = (dayName: string) => {
     const next = bookingsState.availability.map((item) => {
@@ -168,47 +259,73 @@ export function AvailabilityPage() {
     setCopyMenuDay(null);
   };
 
-  const handleSave = () => {
-    saveAvailabilitySettings();
-    setBaselineSnapshot({
-      availability: bookingsState.availability,
-      unavailableRanges: bookingsState.unavailableRanges,
-      timezone: bookingsState.timezone,
-      bookingRules: bookingsState.bookingRules,
-      pricePerSession: bookingsState.pricePerSession,
-      sessionDurationMinutes: bookingsState.sessionDurationMinutes,
-    });
-    setSavedToast(true);
-    window.setTimeout(() => setSavedToast(false), 4000);
-  };
-
-  const handleDiscardAndLeave = () => {
-    setAvailability(baselineSnapshot.availability);
-    replaceUnavailableRanges(baselineSnapshot.unavailableRanges);
-    setTimezone(baselineSnapshot.timezone);
-    setBookingRules(baselineSnapshot.bookingRules);
-    setPricePerSession(baselineSnapshot.pricePerSession);
-    setSessionDurationMinutes(baselineSnapshot.sessionDurationMinutes);
-    setHasUnsavedChanges(false);
-    setUnsavedPromptOpen(false);
-    navigate(ROUTES.bookings);
+  const handleBeforeLeave = (proceed: () => void): boolean => {
+    if (isSaving) return false;
+    if (isDirty) {
+      setPendingLeaveAction(() => proceed);
+      return false;
+    }
+    return true;
   };
 
   const handleBackClick = () => {
-    if (isDirty) {
-      setUnsavedPromptOpen(true);
-      return;
-    }
+    if (!handleBeforeLeave(() => navigate(ROUTES.bookings))) return;
     navigate(ROUTES.bookings);
   };
 
-  const saveDisabled = !isDirty && bookingsState.bookingsSetupComplete;
+  const handleSelectInnerTab = (nextTab: InnerTab) => {
+    if (nextTab === innerTab || isSaving) return;
+    if (isDirty) {
+      setPendingTab(nextTab);
+      return;
+    }
+    setInnerTab(nextTab);
+  };
+
+  const handleLeaveDiscard = () => {
+    const proceed = pendingLeaveAction;
+    restoreBaseline();
+    setPendingLeaveAction(null);
+    proceed?.();
+  };
+
+  const handleLeaveSave = () => {
+    const proceed = pendingLeaveAction;
+    executeSave({
+      showToast: false,
+      onSaved: () => {
+        setPendingLeaveAction(null);
+        proceed?.();
+      },
+    });
+  };
+
+  const handleTabDiscard = () => {
+    const nextTab = pendingTab;
+    restoreBaseline();
+    setPendingTab(null);
+    if (nextTab) setInnerTab(nextTab);
+  };
+
+  const handleTabSave = () => {
+    const nextTab = pendingTab;
+    executeSave({
+      showToast: true,
+      onSaved: () => {
+        setPendingTab(null);
+        if (nextTab) setInnerTab(nextTab);
+      },
+    });
+  };
+
+  const saveDisabled = !isSaving && !isDirty && bookingsState.bookingsSetupComplete;
 
   return (
     <DashboardLayout
       title="Availability & pricing"
       subtitle="Set when people can book you, and what your calls cost."
       activeNav="bookings"
+      onBeforeLeave={handleBeforeLeave}
       headerRight={
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Timezone Pill Select (#1:4569) */}
@@ -233,24 +350,26 @@ export function AvailabilityPage() {
             />
           </div>
 
-          {/* Primary Save CTA (#1:4573) */}
+          {/* Primary Save CTA (C5 #1:4573 & C40 #1:5053 Saving…) */}
           <button
             type="button"
-            disabled={saveDisabled}
-            onClick={handleSave}
-            className={`inline-flex items-center gap-1.5 rounded-[10px] px-4 py-2.5 font-geist text-[13px] leading-none font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D] ${
-              saveDisabled
-                ? 'cursor-not-allowed bg-[#F3F2F0] text-[#A09FA8]'
-                : 'cursor-pointer bg-[#18171D] text-white hover:bg-[#2a2832]'
+            disabled={saveDisabled || isSaving}
+            onClick={() => executeSave({ showToast: true })}
+            className={`inline-flex min-w-[138px] items-center justify-center gap-1.5 rounded-[10px] px-4 py-2.5 font-geist text-[13px] leading-none font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D] ${
+              isSaving
+                ? 'cursor-wait bg-[#353241] text-white'
+                : saveDisabled
+                  ? 'cursor-not-allowed bg-[#F3F2F0] text-[#A09FA8]'
+                  : 'cursor-pointer bg-[#18171D] text-white hover:bg-[#2a2832]'
             }`}
           >
-            <span>Save availability</span>
+            <span>{isSaving ? 'Saving…' : 'Save availability'}</span>
           </button>
         </div>
       }
     >
       <div className="flex flex-col gap-4">
-        {/* Top Row: Back Link + Inner Tabs + Saved Toast */}
+        {/* Top Row: Back Link + Inner Tabs + Dirty Indicator */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-4">
             <button
@@ -272,7 +391,7 @@ export function AvailabilityPage() {
                 type="button"
                 role="tab"
                 aria-selected={innerTab === 'availability'}
-                onClick={() => setInnerTab('availability')}
+                onClick={() => handleSelectInnerTab('availability')}
                 className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] px-[16px] py-[8px] font-geist text-[13px] leading-none transition-colors ${
                   innerTab === 'availability'
                     ? 'bg-[#18171D] font-semibold text-white'
@@ -286,7 +405,7 @@ export function AvailabilityPage() {
                 type="button"
                 role="tab"
                 aria-selected={innerTab === 'pricing'}
-                onClick={() => setInnerTab('pricing')}
+                onClick={() => handleSelectInnerTab('pricing')}
                 className={`inline-flex cursor-pointer items-center gap-2 rounded-[9px] px-[16px] py-[8px] font-geist text-[13px] leading-none transition-colors ${
                   innerTab === 'pricing'
                     ? 'bg-[#18171D] font-semibold text-white'
@@ -304,21 +423,6 @@ export function AvailabilityPage() {
               <span className="h-1.5 w-1.5 rounded-full bg-[#B06810]" aria-hidden="true" />
               Unsaved changes
             </span>
-          ) : savedToast ? (
-            <div
-              role="status"
-              className="inline-flex items-center gap-2 rounded-full border border-[#C6EDE5] bg-[#F2FBF8] px-3 py-1 font-geist text-[12px] font-medium text-[#1D6B52]"
-            >
-              <Check size={13} weight="bold" aria-hidden="true" />
-              <span>Changes saved</span>
-              <button
-                type="button"
-                onClick={() => navigate(ROUTES.bookings)}
-                className="ml-1 cursor-pointer underline underline-offset-2 hover:text-[#18171D]"
-              >
-                View Bookings
-              </button>
-            </div>
           ) : null}
         </div>
 
@@ -359,7 +463,7 @@ export function AvailabilityPage() {
                             className={`flex h-[20px] w-[20px] shrink-0 items-center justify-center rounded-[5px] border transition-colors ${
                               dayItem.enabled
                                 ? 'border-[#18171D] bg-[#18171D] text-white'
-                                : 'border-[#D8D5CF] border-[1.5px] bg-white text-transparent'
+                                : 'border-[1.5px] border-[#D8D5CF] bg-white text-transparent'
                             }`}
                           >
                             <Check size={12} weight="bold" aria-hidden="true" />
@@ -832,10 +936,17 @@ export function AvailabilityPage() {
               </p>
               <button
                 type="button"
-                onClick={handleSave}
-                className="mt-1 w-full cursor-pointer rounded-[10px] bg-[#18171D] px-4 py-2.5 font-geist text-[13px] font-semibold text-white transition-colors hover:bg-[#2a2832]"
+                disabled={saveDisabled || isSaving}
+                onClick={() => executeSave({ showToast: true })}
+                className={`mt-1 w-full rounded-[10px] px-4 py-2.5 font-geist text-[13px] font-semibold transition-colors ${
+                  isSaving
+                    ? 'cursor-wait bg-[#353241] text-white'
+                    : saveDisabled
+                      ? 'cursor-not-allowed bg-[#F3F2F0] text-[#A09FA8]'
+                      : 'cursor-pointer bg-[#18171D] text-white hover:bg-[#2a2832]'
+                }`}
               >
-                Save pricing &amp; availability
+                {isSaving ? 'Saving…' : 'Save pricing & availability'}
               </button>
             </section>
           </div>
@@ -852,51 +963,143 @@ export function AvailabilityPage() {
         />
       ) : null}
 
-      {/* Unsaved Changes Confirmation Modal (C41 #1:5403) */}
-      {unsavedPromptOpen ? (
+      {/* C41 — Unsaved Changes Guard Modal (#1:5403) */}
+      {pendingLeaveAction ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#18171D]/45 p-4 backdrop-blur-[2px]"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setUnsavedPromptOpen(false);
+            if (e.target === e.currentTarget && !isSaving) {
+              setPendingLeaveAction(null);
+            }
           }}
         >
           <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby="unsaved-modal-title"
+            aria-labelledby="unsaved-leave-title"
             className="flex max-h-[90vh] w-full max-w-[440px] flex-col gap-3.5 overflow-y-auto rounded-[18px] bg-white p-6 shadow-[0_8px_24px_rgba(0,0,0,0.2)]"
           >
             <h2
-              id="unsaved-modal-title"
-              className="font-geist text-[18px] font-semibold text-[#18171D]"
+              id="unsaved-leave-title"
+              className="font-geist text-[18px] leading-[1.3] font-semibold text-[#18171D]"
             >
               Save changes to availability?
             </h2>
             <p className="font-geist text-[14px] leading-[21px] text-[#5F5F69]">
-              You have unsaved changes to your weekly hours or pricing. Save them before leaving, or
-              discard them.
+              {innerTab === 'availability'
+                ? 'You changed your weekly hours. If you leave now, these changes won’t be saved.'
+                : 'You changed your pricing settings. If you leave now, these changes won’t be saved.'}
             </p>
-            <div className="flex items-center justify-end gap-2.5 pt-1">
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
                 type="button"
-                onClick={handleDiscardAndLeave}
-                className="cursor-pointer rounded-[10px] border border-[#E2E0E6] bg-white px-4 py-2 font-geist text-[13px] font-semibold text-[#18171D] hover:bg-[#F5F6F9]"
+                disabled={isSaving}
+                onClick={handleLeaveDiscard}
+                className="cursor-pointer rounded-[10px] border border-[#E2E0E6] bg-white px-[18px] py-[11px] font-geist text-[13.5px] leading-none font-semibold text-[#18171D] transition-colors hover:bg-[#F5F6F9] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 Discard
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  saveAvailabilitySettings();
-                  setUnsavedPromptOpen(false);
-                  navigate(ROUTES.bookings);
-                }}
-                className="cursor-pointer rounded-[10px] bg-[#18171D] px-4 py-2 font-geist text-[13px] font-semibold text-white hover:bg-[#2a2832]"
+                disabled={isSaving}
+                onClick={handleLeaveSave}
+                className={`rounded-[10px] px-[18px] py-[11px] font-geist text-[13.5px] leading-none font-semibold text-white transition-colors ${
+                  isSaving ? 'cursor-wait bg-[#353241]' : 'cursor-pointer bg-[#18171D] hover:bg-[#2a2832]'
+                }`}
               >
-                Save &amp; leave
+                {isSaving ? 'Saving…' : 'Save and leave'}
               </button>
             </div>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => setPendingLeaveAction(null)}
+              className="mx-auto cursor-pointer font-geist text-[13px] font-semibold text-[#353241] hover:text-[#18171D] disabled:opacity-50"
+            >
+              Keep editing
+            </button>
           </div>
+        </div>
+      ) : null}
+
+      {/* C42 — Switching Tab with Unsaved Changes Modal (#1:5639) */}
+      {pendingTab ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#18171D]/45 p-4 backdrop-blur-[2px]"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !isSaving) {
+              setPendingTab(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="unsaved-tab-title"
+            className="flex max-h-[90vh] w-full max-w-[440px] flex-col gap-3.5 overflow-y-auto rounded-[18px] bg-white p-6 shadow-[0_8px_24px_rgba(0,0,0,0.2)]"
+          >
+            <h2
+              id="unsaved-tab-title"
+              className="font-geist text-[18px] leading-[1.3] font-semibold text-[#18171D]"
+            >
+              Save changes to availability?
+            </h2>
+            <p className="font-geist text-[14px] leading-[21px] text-[#5F5F69]">
+              {pendingTab === 'pricing'
+                ? 'You changed your weekly hours. Save them before you switch to Pricing, or they’ll be lost.'
+                : 'You changed your pricing settings. Save them before you switch to Availability, or they’ll be lost.'}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleTabDiscard}
+                className="cursor-pointer rounded-[10px] border border-[#E2E0E6] bg-white px-[18px] py-[11px] font-geist text-[13.5px] leading-none font-semibold text-[#18171D] transition-colors hover:bg-[#F5F6F9] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Discard
+              </button>
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleTabSave}
+                className={`rounded-[10px] px-[18px] py-[11px] font-geist text-[13.5px] leading-none font-semibold text-white transition-colors ${
+                  isSaving ? 'cursor-wait bg-[#353241]' : 'cursor-pointer bg-[#18171D] hover:bg-[#2a2832]'
+                }`}
+              >
+                {isSaving ? 'Saving…' : 'Save availability'}
+              </button>
+            </div>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => setPendingTab(null)}
+              className="mx-auto cursor-pointer font-geist text-[13px] font-semibold text-[#353241] hover:text-[#18171D] disabled:opacity-50"
+            >
+              {innerTab === 'availability' ? 'Stay on Availability' : 'Stay on Pricing'}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* C40b — Changes Saved Green Toast (#1:5395) */}
+      {savedToast ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-5 left-1/2 z-50 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-[12px] bg-[#2E9260] px-4 py-3 text-white shadow-[0_8px_24px_rgba(0,0,0,0.25)]"
+        >
+          <Check size={16} weight="bold" className="shrink-0 text-white" aria-hidden="true" />
+          <span className="font-geist text-[13px] leading-[18px] font-medium">
+            Availability saved · Your booked calls stay as they are
+          </span>
+          <button
+            type="button"
+            onClick={dismissSavedToast}
+            aria-label="Dismiss saved notification"
+            className="-mr-1 inline-flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-white/85 transition-colors hover:bg-white/15 hover:text-white"
+          >
+            <X size={14} weight="bold" aria-hidden="true" />
+          </button>
         </div>
       ) : null}
     </DashboardLayout>

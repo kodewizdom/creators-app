@@ -23,6 +23,7 @@ interface DashboardLayoutProps {
   subtitle?: string;
   activeNav?: 'bookings' | 'home' | 'messages' | 'analytics' | 'brands' | 'dm' | 'posts' | 'wallet' | 'learn';
   headerRight?: ReactNode;
+  onBeforeLeave?: (proceed: () => void) => boolean;
   children: ReactNode;
 }
 
@@ -76,6 +77,7 @@ export function DashboardLayout({
   subtitle = 'Get booked for 1:1 calls by fans and brands.',
   activeNav = 'bookings',
   headerRight,
+  onBeforeLeave,
   children,
 }: DashboardLayoutProps) {
   const navigate = useNavigate();
@@ -90,16 +92,29 @@ export function DashboardLayout({
   const initials = getInitials(firstName, lastName, 'AK');
   const avatarUrl = auth.creator.avatarUrl;
 
+  const runWithLeaveGuard = (proceed: () => void) => {
+    if (onBeforeLeave && !onBeforeLeave(proceed)) {
+      return;
+    }
+    proceed();
+  };
+
   const handleSignOut = () => {
-    signOut();
-    navigate(ROUTES.auth);
+    setMobileMenuOpen(false);
+    runWithLeaveGuard(() => {
+      signOut();
+      navigate(ROUTES.auth);
+    });
   };
 
   const handleSidebarItemClick = (item: SidebarItem) => {
     setMobileMenuOpen(false);
     if (item.to) {
-      setNavNotice(null);
-      navigate(item.to);
+      const targetRoute = item.to;
+      runWithLeaveGuard(() => {
+        setNavNotice(null);
+        navigate(targetRoute);
+      });
       return;
     }
     setNavNotice(`${item.label} stays outside the Bookings module demo.`);
@@ -128,6 +143,13 @@ export function DashboardLayout({
       <div className="flex shrink-0 items-center justify-between gap-2 pb-4 short:pb-3">
         <Link
           to={ROUTES.bookings}
+          onClick={(e) => {
+            if (onBeforeLeave) {
+              e.preventDefault();
+              setMobileMenuOpen(false);
+              runWithLeaveGuard(() => navigate(ROUTES.bookings));
+            }
+          }}
           className="inline-flex items-center gap-2 focus-visible:rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D]"
         >
           <img
@@ -162,7 +184,13 @@ export function DashboardLayout({
           </span>
           <Link
             to={ROUTES.onboardingWebsite}
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={(e) => {
+              setMobileMenuOpen(false);
+              if (onBeforeLeave) {
+                e.preventDefault();
+                runWithLeaveGuard(() => navigate(ROUTES.onboardingWebsite));
+              }
+            }}
             className="flex items-center gap-2.5 rounded-[12px] border border-[#E2E0E6] bg-white px-3 py-2.5 transition-colors hover:border-[#C9C6D0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#18171D] short:py-2"
           >
             {renderAvatar()}
