@@ -95,10 +95,28 @@ export interface CallRequest {
   id: string;
   fanName: string;
   fanHandle: string;
+  avatarUrl?: string;
+  callType: 'video' | 'voice';
   durationMinutes: number;
   amount: number;
   scheduledAt: string;
+  scheduledFullLabel?: string;
+  modalScheduleLabel?: string;
+  dateDayLabel?: string;
+  dateNumLabel?: string;
+  isToday?: boolean;
+  timeRangeSummary?: string;
+  startsInLabel?: string;
+  opensAtLabel?: string;
+  memberSince?: string;
+  bookingHistoryLabel?: string;
+  respondByLabel?: string;
+  slotConflictNote?: string;
   topic: string;
+  fullMessage?: string;
+  declineReason?: string;
+  declineMessage?: string;
+  sendBookingLink?: boolean;
   status: BookingStatus;
 }
 
@@ -172,6 +190,12 @@ interface AppContextValue {
   setHasConfiguredAvailability: (configured: boolean) => void;
   setBookingsSetupComplete: (complete: boolean) => void;
   updateBookingStatus: (bookingId: string, status: BookingStatus) => void;
+  declineBooking: (
+    bookingId: string,
+    details?: { reason: string; message: string; sendBookingLink: boolean },
+  ) => void;
+  cancelAllUpcomingCalls: () => void;
+  restoreBookingSnapshot: (snapshot: CallRequest[]) => void;
   setAvailability: (availability: DayAvailability[]) => void;
   addUnavailableDate: (dateIso: string) => void;
   removeUnavailableDate: (dateIso: string) => void;
@@ -280,23 +304,114 @@ export const RECOMMENDED_BOOKING_RULES: BookingRules = {
 
 const INITIAL_BOOKINGS: CallRequest[] = [
   {
-    id: 'call-101',
-    fanName: 'Priya Nair',
-    fanHandle: '@priyanair',
+    id: 'call-priya',
+    fanName: 'Priya Sharma',
+    fanHandle: '@priya.wellness',
+    avatarUrl: '/images/call-avatar-priya.png',
+    callType: 'video',
     durationMinutes: 30,
-    amount: 1499,
-    scheduledAt: 'Today, 4:30 PM',
-    topic: 'Portfolio review & creator growth feedback',
+    amount: 1500,
+    scheduledAt: 'Thu, Oct 8 · 4:00 – 4:30 PM',
+    scheduledFullLabel: 'Thu, Oct 8 · 4:00 – 4:30 PM IST',
+    modalScheduleLabel: 'Thu, Oct 8 · 4:00 PM · Video · 30 min · ₹1,500',
+    memberSince: 'Fan since Aug 2026',
+    bookingHistoryLabel: 'First-time booking',
+    respondByLabel: 'Respond in 22h',
+    slotConflictNote: '1 other request for this time · the first one you accept gets the slot',
+    dateDayLabel: 'THU',
+    dateNumLabel: '8',
+    timeRangeSummary: '4:00 – 4:30 PM',
+    topic: '“Excited to chat about my wellness routine — first time booking!”',
+    fullMessage:
+      '“Excited to chat about my wellness routine — first time booking! I’d love tips on building a morning habit.”',
     status: 'pending',
   },
   {
-    id: 'call-102',
+    id: 'call-rohan',
     fanName: 'Rohan Mehta',
-    fanHandle: '@rohanm',
+    fanHandle: '@rohan.lifts',
+    avatarUrl: '/images/call-avatar-rohan-56f662.png',
+    callType: 'voice',
+    durationMinutes: 15,
+    amount: 800,
+    scheduledAt: 'Fri, Oct 9 · 11:00 – 11:15 AM',
+    scheduledFullLabel: 'Fri, Oct 9 · 11:00 – 11:15 AM IST',
+    modalScheduleLabel: 'Fri, Oct 9 · 11:00 AM · Voice · 15 min · ₹800',
+    memberSince: 'Fan since Jun 2026',
+    bookingHistoryLabel: 'Booked 2 calls before',
+    respondByLabel: 'Respond in 40h',
+    dateDayLabel: 'FRI',
+    dateNumLabel: '9',
+    timeRangeSummary: '11:00 – 11:15 AM',
+    topic: '“Quick fitness Q&A, following up on your last reel.”',
+    fullMessage:
+      '“Quick fitness Q&A, following up on your last reel. Would love to get your take on staying consistent during travel.”',
+    status: 'pending',
+  },
+  {
+    id: 'call-kabir',
+    fanName: 'Kabir Singh',
+    fanHandle: '@kabir.creates',
+    avatarUrl: '/images/call-avatar-kabir-480190.png',
+    callType: 'video',
     durationMinutes: 30,
-    amount: 1499,
-    scheduledAt: 'Today, 6:00 PM',
-    topic: '1:1 content strategy & monetization Q&A',
+    amount: 1500,
+    scheduledAt: 'Today · 4:00 PM · Video · 30 min',
+    scheduledFullLabel: 'Today · 4:00 – 4:30 PM IST',
+    modalScheduleLabel: 'Today · 4:00 PM · Video · 30 min · ₹1,500',
+    dateDayLabel: 'TODAY',
+    dateNumLabel: '5',
+    isToday: true,
+    timeRangeSummary: '4:00 – 4:30 PM',
+    startsInLabel: '2h 15m',
+    opensAtLabel: 'Opens at 3:50 PM',
+    memberSince: 'Fan since May 2026',
+    bookingHistoryLabel: 'Booked 1 call before',
+    topic: '“Planning my next 30 days of short-form content and brand pitch deck.”',
+    fullMessage:
+      '“Planning my next 30 days of short-form content and brand pitch deck. Excited to walk through my rough outline!”',
+    status: 'upcoming',
+  },
+  {
+    id: 'call-ananya',
+    fanName: 'Ananya Rao',
+    fanHandle: '@ananya.daily',
+    avatarUrl: '/images/call-avatar-ananya-b83ebc.png',
+    callType: 'voice',
+    durationMinutes: 15,
+    amount: 800,
+    scheduledAt: 'Wed, Oct 7 · 6:00 – 6:15 PM',
+    scheduledFullLabel: 'Wed, Oct 7 · 6:00 – 6:15 PM IST',
+    modalScheduleLabel: 'Wed, Oct 7 · 6:00 PM · Voice · 15 min · ₹800',
+    dateDayLabel: 'WED',
+    dateNumLabel: '7',
+    timeRangeSummary: '6:00 – 6:15 PM',
+    memberSince: 'Fan since Jul 2026',
+    bookingHistoryLabel: 'First-time booking',
+    topic: '“Quick creator workflow & lighting setup questions.”',
+    fullMessage:
+      '“Quick creator workflow & lighting setup questions before I film my weekend studio series.”',
+    status: 'upcoming',
+  },
+  {
+    id: 'call-meera',
+    fanName: 'Meera Iyer',
+    fanHandle: '@meera.studies',
+    avatarUrl: '/images/call-avatar-meera-5f922e.png',
+    callType: 'video',
+    durationMinutes: 30,
+    amount: 1500,
+    scheduledAt: 'Sat, Oct 10 · 12:00 – 12:30 PM',
+    scheduledFullLabel: 'Sat, Oct 10 · 12:00 – 12:30 PM IST',
+    modalScheduleLabel: 'Sat, Oct 10 · 12:00 PM · Video · 30 min · ₹1,500',
+    dateDayLabel: 'SAT',
+    dateNumLabel: '10',
+    timeRangeSummary: '12:00 – 12:30 PM',
+    memberSince: 'Fan since Sep 2026',
+    bookingHistoryLabel: 'First-time booking',
+    topic: '“Editorial calendar review & newsletter growth strategy.”',
+    fullMessage:
+      '“Editorial calendar review & newsletter growth strategy for Q4. Bringing two draft landing pages.”',
     status: 'upcoming',
   },
 ];
@@ -986,6 +1101,45 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
+  const declineBooking = useCallback(
+    (
+      bookingId: string,
+      details?: { reason: string; message: string; sendBookingLink: boolean },
+    ) => {
+      setBookingsState((prev) => ({
+        ...prev,
+        bookings: prev.bookings.map((b) =>
+          b.id === bookingId
+            ? {
+                ...b,
+                status: 'declined',
+                declineReason: details?.reason,
+                declineMessage: details?.message,
+                sendBookingLink: details?.sendBookingLink,
+              }
+            : b,
+        ),
+      }));
+    },
+    [],
+  );
+
+  const cancelAllUpcomingCalls = useCallback(() => {
+    setBookingsState((prev) => ({
+      ...prev,
+      bookings: prev.bookings.map((b) =>
+        b.status === 'upcoming' ? { ...b, status: 'cancelled' } : b,
+      ),
+    }));
+  }, []);
+
+  const restoreBookingSnapshot = useCallback((snapshot: CallRequest[]) => {
+    setBookingsState((prev) => ({
+      ...prev,
+      bookings: snapshot,
+    }));
+  }, []);
+
   const setAvailability = useCallback((availability: DayAvailability[]) => {
     setBookingsState((prev) => ({
       ...prev,
@@ -1182,6 +1336,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setHasConfiguredAvailability,
       setBookingsSetupComplete: setHasConfiguredAvailability,
       updateBookingStatus,
+      declineBooking,
+      cancelAllUpcomingCalls,
+      restoreBookingSnapshot,
       setAvailability,
       addUnavailableDate,
       removeUnavailableDate,
@@ -1217,6 +1374,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       signOut,
       setHasConfiguredAvailability,
       updateBookingStatus,
+      declineBooking,
+      cancelAllUpcomingCalls,
+      restoreBookingSnapshot,
       setAvailability,
       addUnavailableDate,
       removeUnavailableDate,
