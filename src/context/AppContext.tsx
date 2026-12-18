@@ -10,6 +10,9 @@ export const INITIAL_TAKEN_USERNAMES = ['aanya', 'admin', 'creator'] as const;
 export const ROUTES = {
   landing: '/',
   auth: '/auth',
+  authLogin: '/auth/login',
+  authSignup: '/auth/signup',
+  authOtp: '/auth/otp',
   onboardingProfile: '/onboarding/profile',
   onboardingWebsite: '/onboarding/website',
   bookings: '/bookings',
@@ -19,6 +22,12 @@ export const ROUTES = {
 export type AuthMethod = 'email' | 'phone' | 'google' | 'apple';
 export type AccountType = 'existing' | 'new';
 export type BookingStatus = 'pending' | 'upcoming' | 'declined' | 'cancelled' | 'completed';
+
+export interface PendingAuthState {
+  method: 'email' | 'phone';
+  identifier: string;
+  accountType: AccountType;
+}
 
 export interface CreatorProfile {
   firstName: string;
@@ -77,6 +86,11 @@ export interface ActionResult {
   redirectTo?: string;
 }
 
+export interface BeginAuthResult {
+  accountType: AccountType;
+  redirectTo: string;
+}
+
 interface StoredAccount {
   email: string;
   password: string;
@@ -86,11 +100,15 @@ interface StoredAccount {
 
 interface AppContextValue {
   auth: AuthState;
+  pendingAuth: PendingAuthState | null;
   bookingsState: BookingsState;
   takenUsernames: string[];
   getPostAuthRoute: (accountType: AccountType) => string;
   isExistingIdentifier: (identifier: string, method: 'email' | 'phone') => boolean;
   isUsernameAvailable: (username: string) => boolean;
+  beginEmailAuth: (email: string) => BeginAuthResult;
+  beginPhoneAuth: (phone: string) => BeginAuthResult;
+  clearPendingAuth: () => void;
   loginWithEmail: (email: string, password: string) => ActionResult;
   signupWithEmail: (email: string, password: string) => ActionResult;
   verifyOtp: (phone: string, code: string) => ActionResult;
@@ -192,6 +210,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [auth, setAuth] = useState<AuthState>(INITIAL_AUTH_STATE);
+  const [pendingAuth, setPendingAuth] = useState<PendingAuthState | null>(null);
   const [bookingsState, setBookingsState] = useState<BookingsState>(INITIAL_BOOKINGS_STATE);
   const [takenUsernames, setTakenUsernames] = useState<string[]>([...INITIAL_TAKEN_USERNAMES]);
   const [accounts, setAccounts] = useState<StoredAccount[]>([
@@ -232,6 +251,44 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [takenUsernames],
   );
 
+  const beginEmailAuth = useCallback(
+    (email: string): BeginAuthResult => {
+      const trimmed = email.trim();
+      const accountType: AccountType = isExistingIdentifier(trimmed, 'email') ? 'existing' : 'new';
+      setPendingAuth({
+        method: 'email',
+        identifier: trimmed,
+        accountType,
+      });
+      return {
+        accountType,
+        redirectTo: accountType === 'existing' ? ROUTES.authLogin : ROUTES.authSignup,
+      };
+    },
+    [isExistingIdentifier],
+  );
+
+  const beginPhoneAuth = useCallback(
+    (phone: string): BeginAuthResult => {
+      const trimmed = phone.trim();
+      const accountType: AccountType = isExistingIdentifier(trimmed, 'phone') ? 'existing' : 'new';
+      setPendingAuth({
+        method: 'phone',
+        identifier: trimmed,
+        accountType,
+      });
+      return {
+        accountType,
+        redirectTo: ROUTES.authOtp,
+      };
+    },
+    [isExistingIdentifier],
+  );
+
+  const clearPendingAuth = useCallback(() => {
+    setPendingAuth(null);
+  }, []);
+
   const loginWithEmail = useCallback(
     (email: string, password: string): ActionResult => {
       const normalized = normalizeEmail(email);
@@ -245,6 +302,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
 
       const redirectTo = getPostAuthRoute('existing');
+      setPendingAuth(null);
       setAuth({
         isAuthenticated: true,
         accountType: 'existing',
@@ -270,6 +328,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setAccounts((prev) => [...prev, newAccount]);
 
       const redirectTo = getPostAuthRoute('new');
+      setPendingAuth(null);
       setAuth({
         isAuthenticated: true,
         accountType: 'new',
@@ -293,6 +352,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const accountType: AccountType = isExisting ? 'existing' : 'new';
       const redirectTo = getPostAuthRoute(accountType);
 
+      setPendingAuth(null);
       setAuth({
         isAuthenticated: true,
         accountType,
@@ -310,6 +370,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (provider: 'google' | 'apple', asExisting = false): ActionResult => {
       const accountType: AccountType = asExisting ? 'existing' : 'new';
       const redirectTo = getPostAuthRoute(accountType);
+      setPendingAuth(null);
       setAuth({
         isAuthenticated: true,
         accountType,
@@ -364,6 +425,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    setPendingAuth(null);
     setAuth(INITIAL_AUTH_STATE);
   }, []);
 
@@ -409,11 +471,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AppContextValue>(
     () => ({
       auth,
+      pendingAuth,
       bookingsState,
       takenUsernames,
       getPostAuthRoute,
       isExistingIdentifier,
       isUsernameAvailable,
+      beginEmailAuth,
+      beginPhoneAuth,
+      clearPendingAuth,
       loginWithEmail,
       signupWithEmail,
       verifyOtp,
@@ -431,11 +497,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       auth,
+      pendingAuth,
       bookingsState,
       takenUsernames,
       getPostAuthRoute,
       isExistingIdentifier,
       isUsernameAvailable,
+      beginEmailAuth,
+      beginPhoneAuth,
+      clearPendingAuth,
       loginWithEmail,
       signupWithEmail,
       verifyOtp,

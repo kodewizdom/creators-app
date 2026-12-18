@@ -27,6 +27,7 @@
   --accent-green: #2E9260;
   --error-border: #E5484D;
   --error-text: #9C2226;
+  --error-inline: #DB332E;
 
   /* Shadow tokens */
   --elevation-auth-card: 0 4px 12px rgba(0, 0, 0, 0.08);
@@ -62,6 +63,7 @@
   --color-accent-green: var(--accent-green);
   --color-error-border: var(--error-border);
   --color-error-text: var(--error-text);
+  --color-error-inline: var(--error-inline);
 
   /* Shadows */
   --shadow-auth-card: var(--elevation-auth-card);

@@ -1,5 +1,8 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider, ROUTES } from './context/AppContext';
+import { AuthPage } from './pages/AuthPage';
+import { AuthStepPlaceholder } from './pages/AuthStepPlaceholder';
+import { LandingPage } from './pages/LandingPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 export function App() {
@@ -7,23 +10,35 @@ export function App() {
     <AppProvider>
       <BrowserRouter>
         <Routes>
+          <Route path={ROUTES.landing} element={<LandingPage />} />
+          <Route path={ROUTES.auth} element={<AuthPage />} />
           <Route
-            path={ROUTES.landing}
+            path={ROUTES.authLogin}
             element={
-              <PlaceholderPage
-                title="Landing Page"
-                routeCode="Lo-Fi Dummy"
-                description="Placeholder shell for the Creators.app public landing page."
+              <AuthStepPlaceholder
+                title="Enter your password"
+                screenCode="3b — Existing Account"
+                description="Next auth step placeholder for existing email login."
               />
             }
           />
           <Route
-            path={ROUTES.auth}
+            path={ROUTES.authSignup}
             element={
-              <PlaceholderPage
-                title="Sign In or Sign Up"
-                routeCode="3a / 3b / 3c / 3e"
-                description="Placeholder shell for creator email, phone OTP, social login, and password recovery."
+              <AuthStepPlaceholder
+                title="Create a password"
+                screenCode="3c — New Account"
+                description="Next auth step placeholder for new email registration."
+              />
+            }
+          />
+          <Route
+            path={ROUTES.authOtp}
+            element={
+              <AuthStepPlaceholder
+                title="Verify your phone number"
+                screenCode="3e — OTP Verification"
+                description="Next auth step placeholder for 6-digit SMS code verification."
               />
             }
           />
