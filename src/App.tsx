@@ -1,10 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AppProvider, ROUTES } from './context/AppContext';
 import { AuthPage } from './pages/AuthPage';
-import { AuthStepPlaceholder } from './pages/AuthStepPlaceholder';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPasswordPage } from './pages/LoginPasswordPage';
+import { OtpVerificationPage } from './pages/OtpVerificationPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { SignupPasswordPage } from './pages/SignupPasswordPage';
 
@@ -25,16 +25,7 @@ export function App() {
             path={ROUTES.authCheckInbox}
             element={<ForgotPasswordPage key="sent" step="sent" />}
           />
-          <Route
-            path={ROUTES.authOtp}
-            element={
-              <AuthStepPlaceholder
-                title="Verify your phone number"
-                screenCode="3e — OTP Verification"
-                description="Next auth step placeholder for 6-digit SMS code verification."
-              />
-            }
-          />
+          <Route path={ROUTES.authOtp} element={<OtpVerificationPage />} />
           <Route
             path={ROUTES.onboardingProfile}
             element={

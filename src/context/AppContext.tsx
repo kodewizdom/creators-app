@@ -347,7 +347,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const verifyOtp = useCallback(
     (phone: string, code: string): ActionResult => {
       if (code.trim() !== SEED_VALID_OTP) {
-        return { ok: false, error: 'Incorrect verification code. Please try again.' };
+        return { ok: false, error: "That code didn't match. Try again." };
       }
 
       const isExisting = isExistingIdentifier(phone, 'phone');
