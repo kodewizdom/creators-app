@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+:root {
+  /* Font stacks */
+  --font-geist-stack: 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-inter-stack: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  /* Text tokens */
+  --text-primary: #353241;
+  --text-secondary: #5F5F69;
+  --text-placeholder: #6C6C77;
+  --text-action: #18171D;
+
+  /* Surface & border tokens */
+  --surface-card: #FFFFFF;
+  --surface-subtle: #F5F6F9;
+  --border-default: #E2E0E6;
+  --surface-chip: #F1F0EC;
+  --surface-social: #FAFAF8;
+  --divider-default: #F0EEEB;
+
+  /* Button tokens */
+  --btn-disabled-bg: #E6E6E8;
+  --btn-disabled-text: #A6A6AD;
+
+  /* Accent & error tokens */
+  --accent-green: #2E9260;
+  --error-border: #E5484D;
+  --error-text: #9C2226;
+
+  /* Shadow tokens */
+  --elevation-auth-card: 0 4px 12px rgba(0, 0, 0, 0.08);
+  --elevation-profile-card: 0 4px 16px rgba(0, 0, 0, 0.06);
+}
+
+@theme inline {
+  /* Font families */
+  --font-sans: var(--font-inter-stack);
+  --font-heading: var(--font-geist-stack);
+  --font-geist: var(--font-geist-stack);
+  --font-inter: var(--font-inter-stack);
+
+  /* Text colors */
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-placeholder: var(--text-placeholder);
+  --color-text-action: var(--text-action);
+
+  /* Surfaces & borders */
+  --color-card: var(--surface-card);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-border: var(--border-default);
+  --color-chip: var(--surface-chip);
+  --color-social-button: var(--surface-social);
+  --color-divider: var(--divider-default);
+
+  /* Buttons */
+  --color-disabled-bg: var(--btn-disabled-bg);
+  --color-disabled-text: var(--btn-disabled-text);
+
+  /* Accents & errors */
+  --color-accent-green: var(--accent-green);
+  --color-error-border: var(--error-border);
+  --color-error-text: var(--error-text);
+
+  /* Shadows */
+  --shadow-auth-card: var(--elevation-auth-card);
+  --shadow-profile-card: var(--elevation-profile-card);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-inter-stack);
+    color: var(--text-primary);
+    background-color: var(--surface-card);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    line-height: 1.5;
+    font-family: var(--font-inter-stack);
+    color: var(--text-primary);
+    background-color: var(--surface-card);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-geist-stack);
+    text-wrap: balance;
+  }
+}
